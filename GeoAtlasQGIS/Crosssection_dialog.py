@@ -25,7 +25,7 @@
 import os
 
 from PyQt5 import uic
-from PyQt5 import QtWidgets
+from PyQt5 import QtCore, QtWidgets
 
 # This loads your .ui file so that PyQt can populate your plugin with the elements from Qt Designer
 FORM_CLASS, _ = uic.loadUiType(os.path.join(
@@ -33,6 +33,10 @@ FORM_CLASS, _ = uic.loadUiType(os.path.join(
 
 
 class CrosssectionDialog(QtWidgets.QDialog, FORM_CLASS):
+    MIN_ZOOM_FACTOR = 1.0
+    MAX_ZOOM_FACTOR = 4.0
+    ZOOM_STEP = 0.2
+
     def __init__(self, updateFunction, parent=None):
         """Constructor."""
         super(CrosssectionDialog, self).__init__(parent)
@@ -45,11 +49,355 @@ class CrosssectionDialog(QtWidgets.QDialog, FORM_CLASS):
         self.Refresh.clicked.connect(updateFunction)
         self.ModelComboBox.activated.connect(updateFunction)
         self.depthNumber.setValue(self.depthslider.value())
-        
+        self._zoom_factor = 1.0
+        self._zoom_anchor = None
+        self.ZoomOut.clicked.connect(self.zoomOut)
+        self.ZoomFit.clicked.connect(self.fitToPanel)
+        self.ZoomIn.clicked.connect(self.zoomIn)
+        self.htmlFrame.installEventFilter(self)
+        self.htmlFrame.loadFinished.connect(self._applySvgZoom)
+
     def setHtml(self, html):
         #Uses WebKitView as WebEngine has to be started before QGIS
         #So if WebKitView gets deprecrated completely, som fix will have to found
+        self._zoom_factor = 1.0
+        self._updateZoomControls()
+        self.htmlFrame.setZoomFactor(1.0)
         self.htmlFrame.setHtml(html)
+
+    def setZoomFactor(self, factor, anchor=None):
+        factor = max(self.MIN_ZOOM_FACTOR, min(self.MAX_ZOOM_FACTOR, factor))
+        self._zoom_factor = round(factor, 2)
+        self._zoom_anchor = anchor
+        self._updateZoomControls()
+        self._applySvgZoom()
+
+    def _updateZoomControls(self):
+        if self._zoom_factor == 1.0:
+            self.ZoomFit.setText("Fit")
+        else:
+            self.ZoomFit.setText(f"{round(self._zoom_factor * 100)}%")
+        self.ZoomOut.setEnabled(self._zoom_factor > self.MIN_ZOOM_FACTOR)
+        self.ZoomIn.setEnabled(self._zoom_factor < self.MAX_ZOOM_FACTOR)
+
+    def _applySvgZoom(self, loaded=True):
+        factor = self._zoom_factor
+        anchor_x = 'null'
+        anchor_y = 'null'
+        if self._zoom_anchor is not None:
+            anchor_x = str(float(self._zoom_anchor[0]))
+            anchor_y = str(float(self._zoom_anchor[1]))
+
+        script = """
+            (function () {
+                var svg = document.querySelector('.flex-container > svg');
+                if (!svg) {
+                    return false;
+                }
+
+                function parseViewBox(value) {
+                    var parts = String(value || '')
+                        .trim()
+                        .split(/[\\s,]+/)
+                        .map(parseFloat);
+                    if (
+                        parts.length !== 4
+                        || !(parts[2] > 0)
+                        || !(parts[3] > 0)
+                    ) {
+                        return null;
+                    }
+                    return {
+                        x: parts[0],
+                        y: parts[1],
+                        width: parts[2],
+                        height: parts[3]
+                    };
+                }
+
+                var state = window.__crossSectionViewState;
+                if (!state || state.svg !== svg) {
+                    svg.style.removeProperty('flex');
+                    svg.style.removeProperty('width');
+                    svg.style.removeProperty('height');
+                    svg.style.removeProperty('max-width');
+
+                    var baseView = parseViewBox(
+                        svg.getAttribute('viewBox')
+                    );
+                    if (!baseView) {
+                        return false;
+                    }
+
+                    state = {
+                        svg: svg,
+                        base: baseView,
+                        zoom: 1,
+                        dragging: false,
+                        moved: false,
+                        lastX: 0,
+                        lastY: 0
+                    };
+                    window.__crossSectionViewState = state;
+
+                    function clearTextSelection() {
+                        var selection = window.getSelection
+                            ? window.getSelection()
+                            : null;
+                        if (selection && selection.removeAllRanges) {
+                            selection.removeAllRanges();
+                        }
+                    }
+
+                    document.addEventListener('mousedown', function (event) {
+                        var targetSvg = event.target;
+                        while (
+                            targetSvg
+                            && targetSvg !== svg
+                            && targetSvg !== document
+                        ) {
+                            targetSvg = targetSvg.parentNode;
+                        }
+                        if (
+                            event.button !== 0
+                            || targetSvg !== svg
+                            || state.zoom <= 1
+                        ) {
+                            return;
+                        }
+                        state.dragging = true;
+                        state.moved = false;
+                        state.lastX = event.clientX;
+                        state.lastY = event.clientY;
+                        svg.style.setProperty('cursor', 'grabbing');
+                        clearTextSelection();
+                        event.preventDefault();
+                    }, true);
+
+                    document.addEventListener('mousemove', function (event) {
+                        if (!state.dragging) {
+                            return;
+                        }
+                        var deltaX = event.clientX - state.lastX;
+                        var deltaY = event.clientY - state.lastY;
+                        if (Math.abs(deltaX) + Math.abs(deltaY) > 1) {
+                            state.moved = true;
+                        }
+                        state.lastX = event.clientX;
+                        state.lastY = event.clientY;
+
+                        var current = parseViewBox(
+                            svg.getAttribute('viewBox')
+                        );
+                        var bounds = svg.getBoundingClientRect();
+                        if (
+                            current
+                            && bounds.width > 0
+                            && bounds.height > 0
+                        ) {
+                            current.x -= (
+                                deltaX * current.width / bounds.width
+                            );
+                            current.y -= (
+                                deltaY * current.height / bounds.height
+                            );
+                            setViewBox(current);
+                        }
+                        clearTextSelection();
+                        event.preventDefault();
+                    }, true);
+
+                    function finishPan() {
+                        if (!state.dragging) {
+                            return;
+                        }
+                        state.dragging = false;
+                        svg.style.setProperty('cursor', 'grab');
+                        clearTextSelection();
+                    }
+
+                    document.addEventListener('mouseup', finishPan, true);
+                    window.addEventListener('blur', finishPan);
+                    document.addEventListener('selectstart', function (event) {
+                        var target = event.target;
+                        while (
+                            target
+                            && target !== svg
+                            && target !== document
+                        ) {
+                            target = target.parentNode;
+                        }
+                        if (target === svg) {
+                            event.preventDefault();
+                        }
+                    }, true);
+                    document.addEventListener('click', function (event) {
+                        if (!state.moved) {
+                            return;
+                        }
+                        state.moved = false;
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }, true);
+
+                    function clamp(value, minimum, maximum) {
+                        return Math.max(minimum, Math.min(maximum, value));
+                    }
+
+                    function setViewBox(view) {
+                        var maxX = (
+                            state.base.x
+                            + state.base.width
+                            - view.width
+                        );
+                        var maxY = (
+                            state.base.y
+                            + state.base.height
+                            - view.height
+                        );
+                        view.x = clamp(view.x, state.base.x, maxX);
+                        view.y = clamp(view.y, state.base.y, maxY);
+                        svg.setAttribute(
+                            'viewBox',
+                            [
+                                view.x,
+                                view.y,
+                                view.width,
+                                view.height
+                            ].join(' ')
+                        );
+                    }
+
+                    state.setViewBox = setViewBox;
+                }
+
+                var factor = %(factor)s;
+                if (factor === 1) {
+                    state.zoom = 1;
+                    state.setViewBox({
+                        x: state.base.x,
+                        y: state.base.y,
+                        width: state.base.width,
+                        height: state.base.height
+                    });
+                    svg.style.removeProperty('cursor');
+                    svg.style.removeProperty('user-select');
+                    svg.style.removeProperty('-webkit-user-select');
+                    return true;
+                }
+
+                var current = parseViewBox(svg.getAttribute('viewBox'));
+                var bounds = svg.getBoundingClientRect();
+                var relativeX = 0.5;
+                var relativeY = 0.5;
+                if (
+                    %(anchor_x)s !== null
+                    && %(anchor_y)s !== null
+                    && bounds.width > 0
+                    && bounds.height > 0
+                ) {
+                    relativeX = Math.max(
+                        0,
+                        Math.min(
+                            1,
+                            (%(anchor_x)s - bounds.left) / bounds.width
+                        )
+                    );
+                    relativeY = Math.max(
+                        0,
+                        Math.min(
+                            1,
+                            (%(anchor_y)s - bounds.top) / bounds.height
+                        )
+                    );
+                }
+
+                var anchorViewX = current.x + relativeX * current.width;
+                var anchorViewY = current.y + relativeY * current.height;
+                var newWidth = state.base.width / factor;
+                var newHeight = state.base.height / factor;
+                state.zoom = factor;
+                state.setViewBox({
+                    x: anchorViewX - relativeX * newWidth,
+                    y: anchorViewY - relativeY * newHeight,
+                    width: newWidth,
+                    height: newHeight
+                });
+
+                if (factor > 1) {
+                    svg.style.setProperty('cursor', 'grab');
+                    svg.style.setProperty('user-select', 'none');
+                    svg.style.setProperty('-webkit-user-select', 'none');
+                }
+                return true;
+            }());
+        """ % {
+            'factor': factor,
+            'anchor_x': anchor_x,
+            'anchor_y': anchor_y,
+        }
+        self.htmlFrame.page().mainFrame().evaluateJavaScript(script)
+        self._zoom_anchor = None
+
+    def fitToPanel(self):
+        self.setZoomFactor(1.0)
+
+    def zoomIn(self):
+        self.setZoomFactor(self._zoom_factor + self.ZOOM_STEP)
+
+    def zoomOut(self):
+        self.setZoomFactor(self._zoom_factor - self.ZOOM_STEP)
+
+    def eventFilter(self, watched, event):
+        if (
+            watched is self.htmlFrame
+            and event.type() == QtCore.QEvent.Wheel
+        ):
+            position = event.pos()
+            if not self._pointIsOverSvg(position):
+                return super().eventFilter(watched, event)
+            anchor = (position.x(), position.y())
+            if event.angleDelta().y() > 0:
+                self.setZoomFactor(
+                    self._zoom_factor + self.ZOOM_STEP,
+                    anchor,
+                )
+            elif event.angleDelta().y() < 0:
+                self.setZoomFactor(
+                    self._zoom_factor - self.ZOOM_STEP,
+                    anchor,
+                )
+            return True
+        if (
+            watched is self.htmlFrame
+            and event.type() == QtCore.QEvent.Resize
+            and self._zoom_factor == 1.0
+        ):
+            QtCore.QTimer.singleShot(0, self._applySvgZoom)
+        return super().eventFilter(watched, event)
+
+    def _pointIsOverSvg(self, position):
+        script = """
+            (function () {
+                var svg = document.querySelector('.flex-container > svg');
+                if (!svg) {
+                    return false;
+                }
+                var bounds = svg.getBoundingClientRect();
+                return (
+                    %(x)s >= bounds.left
+                    && %(x)s <= bounds.right
+                    && %(y)s >= bounds.top
+                    && %(y)s <= bounds.bottom
+                );
+            }());
+        """ % {
+            'x': float(position.x()),
+            'y': float(position.y()),
+        }
+        return bool(
+            self.htmlFrame.page().mainFrame().evaluateJavaScript(script)
+        )
 
     def setLegend(self, html):
         #Uses WebKitView as WebEngine has to be started before QGIS

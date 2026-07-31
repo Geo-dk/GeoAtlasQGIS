@@ -84,59 +84,36 @@
                         </property>
                         <layout class="QVBoxLayout" name="verticalLayout">
                           <item>
-                            <widget class="QLabel" name="username_label">
+                            <widget class="QLabel" name="service_token_label">
                               <property name="text">
-                                <string>Username</string>
+                                <string>GeoAtlas Live Service Token</string>
                               </property>
                             </widget>
                           </item>
                           <item>
-                            <widget class="QLineEdit" name="username" />
-                          </item>
-                          <item>
-                            <widget class="QLabel" name="password_label">
-                              <property name="text">
-                                <string>Password</string>
-                              </property>
-                            </widget>
-                          </item>
-                          <item>
-                            <widget class="QLineEdit" name="password">
-                              <property name="autoFillBackground">
-                                <bool>false</bool>
-                              </property>
-                              <property name="inputMask">
-                                <string notr="true" />
-                              </property>
+                            <widget class="QLineEdit" name="service_token">
                               <property name="echoMode">
                                 <enum>QLineEdit::Password</enum>
                               </property>
                             </widget>
                           </item>
                           <item>
-                            <widget class="QCheckBox" name="role_checkbox">
-                              <property name="toolTip">
-                                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If you want to
-                                  override the role used for requests. Should only be used if you
-                                  have multiple roles associated with your user. Or else default
-                                  role will be used.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-                              </property>
+                            <widget class="QLabel" name="service_token_help_label">
                               <property name="text">
-                                <string>Use Custom Role</string>
+                                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Create a GeoAtlas Live service token in GeoAtlas Live Authentication under Manage - Service tokens, then paste the token here. Keep the token secret.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                               </property>
-                            </widget>
-                          </item>
-                          <item>
-                            <widget class="QLineEdit" name="role">
-                              <property name="enabled">
-                                <bool>false</bool>
+                              <property name="wordWrap">
+                                <bool>true</bool>
+                              </property>
+                              <property name="openExternalLinks">
+                                <bool>true</bool>
                               </property>
                             </widget>
                           </item>
                           <item>
                             <widget class="QGroupBox" name="external_auth_groupbox">
                               <property name="title">
-                                <string>External Provider Auth</string>
+                                <string>External Provider Authentication</string>
                               </property>
                               <layout class="QVBoxLayout" name="verticalLayout_6">
                                 <item>
@@ -168,83 +145,56 @@
                                         or from the Dataforsyningen QGIS plugin
                                         settings.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                                     </property>
+                                    <property name="echoMode">
+                                      <enum>QLineEdit::Password</enum>
+                                    </property>
                                   </widget>
                                 </item>
                                 <item>
-                                  <widget class="QGroupBox" name="datafordeler_groupbox">
-                                    <property name="title">
-                                      <string>Datafordeler Username &amp;&amp; Password</string>
+                                  <widget class="QLabel" name="dataforsyningen_token_help_label">
+                                    <property name="text">
+                                      <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Create or manage your Dataforsyningen token at &lt;a href=&quot;https://dataforsyningen.dk/user#token&quot;&gt;dataforsyningen.dk/user#token&lt;/a&gt;, then paste the token here.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                                     </property>
-                                    <property name="toolTip">
-                                      <string>
-                                        &lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Username and
-                                        Password for accessing Datafordeler layers. Get your
-                                        credentials from &lt;a
-                                        href=&quot;https://datafordeler.dk&quot;&gt;datafordeler.dk&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                                    <property name="wordWrap">
+                                      <bool>true</bool>
                                     </property>
-                                    <layout class="QHBoxLayout" name="horizontalLayout_3">
-                                      <item>
-                                        <widget class="QLabel" name="datafordeler_username_label">
-                                          <property name="text">
-                                            <string>Username</string>
-                                          </property>
-                                          <property name="toolTip">
-                                            <string>
-                                              &lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Username
-                                              for
-                                              accessing Datafordeler layers. Get your credentials
-                                              from
-                                              &lt;a
-                                              href=&quot;https://datafordeler.dk&quot;&gt;datafordeler.dk&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-                                          </property>
-                                        </widget>
-                                      </item>
-                                      <item>
-                                        <widget class="QLineEdit" name="datafordeler_username">
-                                          <property name="toolTip">
-                                            <string>
-                                              &lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Username
-                                              for
-                                              accessing Datafordeler layers. Get your credentials
-                                              from
-                                              &lt;a
-                                              href=&quot;https://datafordeler.dk&quot;&gt;datafordeler.dk&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-                                          </property>
-                                        </widget>
-                                      </item>
-                                      <item>
-                                        <widget class="QLabel" name="datafordeler_password_label">
-                                          <property name="text">
-                                            <string>Password</string>
-                                          </property>
-                                          <property name="toolTip">
-                                            <string>
-                                              &lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Password
-                                              for
-                                              accessing Datafordeler layers. Get your credentials
-                                              from
-                                              &lt;a
-                                              href=&quot;https://datafordeler.dk&quot;&gt;datafordeler.dk&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-                                          </property>
-                                        </widget>
-                                      </item>
-                                      <item>
-                                        <widget class="QLineEdit" name="datafordeler_password">
-                                          <property name="toolTip">
-                                            <string>
-                                              &lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Password
-                                              for
-                                              accessing Datafordeler layers. Get your credentials
-                                              from
-                                              &lt;a
-                                              href=&quot;https://datafordeler.dk&quot;&gt;datafordeler.dk&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-                                          </property>
-                                          <property name="echoMode">
-                                            <enum>QLineEdit::Password</enum>
-                                          </property>
-                                        </widget>
-                                      </item>
-                                    </layout>
+                                    <property name="openExternalLinks">
+                                      <bool>true</bool>
+                                    </property>
+                                  </widget>
+                                </item>
+                                <item>
+                                  <widget class="Line" name="external_auth_separator">
+                                    <property name="orientation">
+                                      <enum>Qt::Horizontal</enum>
+                                    </property>
+                                  </widget>
+                                </item>
+                                <item>
+                                  <widget class="QLabel" name="datafordeler_token_label">
+                                    <property name="text">
+                                      <string>Datafordeler API Key</string>
+                                    </property>
+                                  </widget>
+                                </item>
+                                <item>
+                                  <widget class="QLineEdit" name="datafordeler_token">
+                                    <property name="echoMode">
+                                      <enum>QLineEdit::Password</enum>
+                                    </property>
+                                  </widget>
+                                </item>
+                                <item>
+                                  <widget class="QLabel" name="datafordeler_token_help_label">
+                                    <property name="text">
+                                      <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Create or manage your Datafordeler API key at &lt;a href=&quot;https://portal.datafordeler.dk/hjem&quot;&gt;portal.datafordeler.dk/hjem&lt;/a&gt;, then paste the key here.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                                    </property>
+                                    <property name="wordWrap">
+                                      <bool>true</bool>
+                                    </property>
+                                    <property name="openExternalLinks">
+                                      <bool>true</bool>
+                                    </property>
                                   </widget>
                                 </item>
                               </layout>
@@ -294,15 +244,84 @@
                             </widget>
                           </item>
                           <item>
-                            <widget class="QCheckBox" name="use_dev_environment">
-                              <property name="text">
-                                <string>Use Development Environment (datau)</string>
-                              </property>
+                            <widget class="QToolButton" name="advanced_developer_options_toggle">
                               <property name="toolTip">
-                                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Check this to
-                                  use the datau (development/testing) environment instead of the
-                                  production data environment.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                                <string>Only change these options when developing or testing GeoAtlas services.</string>
                               </property>
+                              <property name="text">
+                                <string>Advanced developer options...</string>
+                              </property>
+                              <property name="checkable">
+                                <bool>true</bool>
+                              </property>
+                              <property name="autoRaise">
+                                <bool>true</bool>
+                              </property>
+                              <property name="toolButtonStyle">
+                                <enum>Qt::ToolButtonTextBesideIcon</enum>
+                              </property>
+                              <property name="arrowType">
+                                <enum>Qt::RightArrow</enum>
+                              </property>
+                            </widget>
+                          </item>
+                          <item>
+                            <widget class="QGroupBox" name="advanced_developer_options_groupbox">
+                              <property name="visible">
+                                <bool>false</bool>
+                              </property>
+                              <property name="title">
+                                <string>Developer endpoint</string>
+                              </property>
+                              <layout class="QVBoxLayout" name="advanced_developer_options_layout">
+                                <item>
+                                  <widget class="QLabel" name="endpoint_environment_warning_label">
+                                    <property name="text">
+                                      <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;b&gt;Warning:&lt;/b&gt; Do not change this setting unless you know what you are doing. Always use the production environment for normal GeoAtlas work. Other environments may be unavailable, contain test data, or behave differently. TLS certificate verification is disabled for GeoAtlas endpoints.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                                    </property>
+                                    <property name="wordWrap">
+                                      <bool>true</bool>
+                                    </property>
+                                  </widget>
+                                </item>
+                                <item>
+                                  <widget class="QCheckBox" name="endpoint_environment_acknowledgement">
+                                    <property name="text">
+                                      <string>I understand the risk and need to change the endpoint</string>
+                                    </property>
+                                    <property name="checked">
+                                      <bool>false</bool>
+                                    </property>
+                                  </widget>
+                                </item>
+                                <item>
+                                  <widget class="QLabel" name="endpoint_environment_label">
+                                    <property name="text">
+                                      <string>Endpoint environment</string>
+                                    </property>
+                                  </widget>
+                                </item>
+                                <item>
+                                  <widget class="QComboBox" name="endpoint_environment">
+                                    <property name="enabled">
+                                      <bool>false</bool>
+                                    </property>
+                                    <property name="toolTip">
+                                      <string>Select the GeoAtlas endpoint environment. Production (data.geo.dk) is the default.</string>
+                                    </property>
+                                  </widget>
+                                </item>
+                                <item>
+                                  <widget class="QLabel" name="endpoint_environment_help_label">
+                                    <property name="text">
+                                      <string>Production is used when no developer environment is selected.</string>
+                                    </property>
+                                    <property name="wordWrap">
+                                      <bool>true</bool>
+                                    </property>
+                                  </widget>
+                                </item>
+                              </layout>
                             </widget>
                           </item>
                         </layout>

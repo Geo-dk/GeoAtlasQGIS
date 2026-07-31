@@ -1,10 +1,17 @@
 # -*- coding: utf-8 -*-
 import os
 from PyQt5 import QtGui, uic
+from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QFileDialog
 from qgis.gui import (QgsOptionsPageWidget)
 from PyQt5.QtWidgets import  QVBoxLayout
 from .qgissettingmanager import *
+from .settings import (
+    ENDPOINT_ENVIRONMENT_OPTIONS,
+    LOCALHOST_TEST_API_BASE_URL,
+    LOCALHOST_TEST_MAPPROXY_BASE_URL,
+    LOCALHOST_TEST_SLICE_BASE_URL,
+)
 
 
 
@@ -34,25 +41,75 @@ class ConfigDialog(WIDGET, BASE, SettingDialog):
         super(ConfigDialog, self).__init__(None)
         self.setupUi(self)
         self.settings = settings
+        self.endpoint_environment.clear()
+        for label, value in ENDPOINT_ENVIRONMENT_OPTIONS:
+            self.endpoint_environment.addItem(label, value)
+        self.advanced_developer_options_groupbox.setVisible(False)
+        self.advanced_developer_options_toggle.setChecked(False)
+        self.advanced_developer_options_toggle.setArrowType(Qt.RightArrow)
+        self.endpoint_environment_acknowledgement.setChecked(False)
+        self.endpoint_environment.setEnabled(False)
         
         self.use_custom_file.setChecked(self.settings.value('use_custom_file'))
         if self.settings.value('use_custom_file'):
             self.browseLocalFileButton.setEnabled(True)
         else:
             self.browseLocalFileButton.setEnabled(False)
-        self.role_checkbox.setChecked(self.settings.value('role_checkbox'))
-        if(self.settings.value('role_checkbox')):
-            self.role.setEnabled(True)
-        else:
-            self.role.setEnabled(False)
-            self.role.setText('')
-            self.settings.set_value('role', '')
 
         self.browseLocalFileButton.clicked.connect(self.browseLocalFile)
         self.use_custom_file.clicked.connect(self.useLocalChanged)
-        self.role_checkbox.clicked.connect(self.useCustomRoleChanged)
+        self.advanced_developer_options_toggle.toggled.connect(
+            self.setAdvancedDeveloperOptionsVisible
+        )
+        self.endpoint_environment_acknowledgement.toggled.connect(
+            self.endpoint_environment.setEnabled
+        )
         
         SettingDialog.__init__(self, settings)
+        self.endpoint_environment.currentIndexChanged.connect(self.updateEndpointEnvironmentHelp)
+        self.updateEndpointEnvironmentHelp()
+
+    def setAdvancedDeveloperOptionsVisible(self, visible):
+        self.advanced_developer_options_groupbox.setVisible(visible)
+        arrow = Qt.DownArrow if visible else Qt.RightArrow
+        self.advanced_developer_options_toggle.setArrowType(arrow)
+        if not visible:
+            self.endpoint_environment_acknowledgement.setChecked(False)
+
+    def getServiceTokenManagementUrl(self):
+        environment = self.endpoint_environment.currentData() or ''
+        return self.settings.get_service_token_management_url(environment)
+
+    def updateEndpointEnvironmentHelp(self, index=None):
+        environment = self.endpoint_environment.currentData() or ''
+        if environment == 'localhost':
+            endpoint_text = (
+                f"API: {LOCALHOST_TEST_API_BASE_URL}<br/>"
+                f"MapProxy: {LOCALHOST_TEST_MAPPROXY_BASE_URL}<br/>"
+                f"Slice: {LOCALHOST_TEST_SLICE_BASE_URL}<br/>"
+                "GeoAtlas Live Authentication: "
+                f"{self.settings.get_auth_management_base_url('localhost')}"
+            )
+        else:
+            endpoint_text = self.settings.get_environment_base_url(environment)
+
+        self.endpoint_environment_help_label.setText(
+            "<html><head/><body><p>"
+            f"Requests will use <b>{endpoint_text}</b>. "
+            "Production is used when no developer environment is selected."
+            "</p></body></html>"
+        )
+        self.updateServiceTokenHelpLabel()
+
+    def updateServiceTokenHelpLabel(self):
+        url = self.getServiceTokenManagementUrl()
+        self.service_token_help_label.setText(
+            "<html><head/><body><p>"
+            "Create a GeoAtlas Live service token in "
+            f"<a href=\"{url}\">GeoAtlas Live Authentication - Service tokens</a>, "
+            "then paste the token here. Keep the token secret."
+            "</p></body></html>"
+        )
         
     def browseLocalFile(self):
         qpt_file, f = QFileDialog.getOpenFileName(
@@ -72,14 +129,4 @@ class ConfigDialog(WIDGET, BASE, SettingDialog):
         else:
             self.settings.set_value('use_custom_file', False)
             self.browseLocalFileButton.setEnabled(False)
-
-    def useCustomRoleChanged(self, checked):
-        if self.role_checkbox.isChecked():
-            self.settings.set_value('role_checkbox', True)
-            self.role.setEnabled(True)
-        else:
-            self.settings.set_value('role_checkbox', False)
-            self.role.setEnabled(False)
-            self.role.setText('')
-            self.settings.set_value('role', '')
 

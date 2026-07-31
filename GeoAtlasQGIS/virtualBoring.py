@@ -5,6 +5,7 @@ from PyQt5.QtCore import *
 from .utils import *
 from .ApiKeyGetter import *
 from .virtualBoring_dialog import *
+import requests
 
 class VirtualBoringTool():
     def __init__(self, iface, elemtree, apiKeyGetter, usersettings):
@@ -88,8 +89,8 @@ class VirtualBoringTool():
 
     def makeBoring(self, task, x, y, modelid, depth, apikey):
         base_url = self.usersettings.get_geo_base_url()
-        return requests.get(f"{base_url}/api/v3/virtualboring?geoareaid=1&modelId=" + str(modelid) + "&type=bar&x=" + str(x) + "&y=" + str(y) + "&maxDepth=" + str(depth),
-                               headers={'authorization': apikey})
+        url = f"{base_url}/api/v3/virtualboring?geoareaid=1&modelId=" + str(modelid) + "&type=bar&x=" + str(x) + "&y=" + str(y) + "&maxDepth=" + str(depth)
+        return requests.get(add_service_token_to_url(url, apikey), **get_requests_verify_kwarg(url, self.usersettings))
 
     def makeUi(self):
         self.dlg = VirtualBoringDialog(self)

@@ -7,7 +7,9 @@ from PyQt5.QtWidgets import *
 from qgis.gui import *
 from qgis.core import *
 from qgis.PyQt.QtXml import QDomDocument
-import os 
+import os
+import getpass
+import json
 from .virtualBoring_dialog import *
 import math
 import requests
@@ -31,6 +33,8 @@ class CrosssectionSettings():
         self.drilldistance = 0
         self.linepoint = 10
         self.pixelsperx = 50
+        self.selected_model_name = ''
+        self.service_token = None
 
 class Crosssection():
     
@@ -165,34 +169,80 @@ class Crosssection():
         self.settings = CrosssectionSettings()
         # Height and width makes sure that the crosssection is as large as possible.
         # The "-80" keeps space for the layer legend
-        self.settings.width = self.dlg.getHtmlFrame().frameGeometry().width() - 80
-        self.settings.height = self.dlg.getHtmlFrame().frameGeometry().height()
+        self.settings.width = max(
+            self.dlg.getHtmlFrame().frameGeometry().width() - 80,
+            200,
+        )
+        self.settings.height = max(
+            self.dlg.getHtmlFrame().frameGeometry().height(),
+            150,
+        )
         self.settings.depth = self.dlg.getDepth()
         self.settings.drilldistance = self.dlg.getDrillDistance()
         self.settings.linepoint = self.calculateLinePoint(self.line, self.settings)
+        # Read Qt widgets and settings on the main thread. The background task
+        # must not access GUI objects.
+        self.settings.selected_model_name = self.dlg.getModelChoice()
+        self.settings.service_token = self.apiKeyGetter.getApiKey()
         # Tasks are the only way of having working multithreading
         self.sectionTask = QgsTask.fromFunction('Update Crosssection', self.performCrosssection, self.coords, self.settings, on_finished=self.crosssectiontaskcallback)
         QgsApplication.taskManager().addTask(self.sectionTask)
         self.boreHoleBuffer(self.settings)
         
 
-    def crosssectiontaskcallback(self, result, section):
-        # Result is a required parameter for tasks to work.
+    def crosssectiontaskcallback(self, exception, section=None):
+        if exception is not None:
+            message = f"Cross section failed: {exception}"
+            debugMsg(message)
+            self.iface.messageBar().pushMessage(
+                "Cross section",
+                message,
+                level=Qgis.Critical,
+                duration=10,
+            )
+            return
+
         self.show_ui()
         self.updateDisplayedModels()
-        try: # a bit hacky
-            if section[0].lower() == "error": self.iface.messageBar().pushMessage("Warning:", section[1], level=Qgis.Warning, duration=5)
-        except:
-            pass
-        if section:
-            self.svg = self.fixSvg(section['Svg'], self.settings)
-            self.html = self.createHtmlframe(self.svg, self.settings, section, "\\styles\\defaultCSS.css")
-            self.updateSVGDisplayed(self.html)
+        if (
+            isinstance(section, (tuple, list))
+            and len(section) >= 2
+            and str(section[0]).lower() == "error"
+        ):
+            self.iface.messageBar().pushMessage(
+                "Cross section",
+                str(section[1]),
+                level=Qgis.Warning,
+                duration=10,
+            )
+            return
+        if not isinstance(section, dict) or not section.get('Svg'):
+            message = "The GeoAtlas Live cross-section service returned no SVG."
+            debugMsg(message)
+            self.iface.messageBar().pushMessage(
+                "Cross section",
+                message,
+                level=Qgis.Warning,
+                duration=10,
+            )
+            return
+
+        self.svg = self.fixSvg(section['Svg'], self.settings)
+        self.html = self.createHtmlframe(self.svg, self.settings, section, "\\styles\\defaultCSS.css")
+        self.updateSVGDisplayed(self.html)
 
     def performCrosssection(self, task, coords, settings):
         # Task is a required parameter for tasks to work and contains the current tasks
-        settings.modelid = self.updateAvailableModels(coords)
-        section = self.getCrosssectionFromUri(coords, settings)
+        settings.modelid = self.updateAvailableModels(
+            coords,
+            settings.selected_model_name,
+            settings.service_token,
+        )
+        section = self.getCrosssectionFromUri(
+            coords,
+            settings,
+            settings.service_token,
+        )
         # Returned values in tasks gets send to reciever as parameters
         return section
         
@@ -208,14 +258,27 @@ class Crosssection():
             line = features[0]
             return line
     
-    def updateAvailableModels(self, coords):
+    def updateAvailableModels(
+        self,
+        coords,
+        selected_model_name='',
+        service_token=None,
+    ):
         base_url = self.usersettings.get_geo_base_url()
-        self.currentModels = getModelsFromCoordList(coords, self.apiKeyGetter.getApiKey(), base_url)
+        self.currentModels = getModelsFromCoordList(
+            coords,
+            service_token or self.apiKeyGetter.getApiKey(),
+            base_url,
+        )
         #If no models exist for this area, use the Terræn model.
         if self.currentModels:
             try:
                 #Get the currently selected model in the combobox.
-                self.modelid = next(item for item in self.currentModels if item["Name"] == self.dlg.getModelChoice())['ID']
+                self.modelid = next(
+                    item
+                    for item in self.currentModels
+                    if item["Name"] == selected_model_name
+                )['ID']
             except StopIteration as e:
                 #If there is no model selected currently, then select the first one or zero of none exists.
                 # debugMsg("No Models Could be found")
@@ -229,30 +292,96 @@ class Crosssection():
         if self.currentModels:
             self.dlg.setModels([item['Name'] for item in self.currentModels if 'Name' in item])
 
-    def getCrosssectionFromUri(self, coords, settings):
+    def getCrosssectionFromUri(self, coords, settings, service_token=None):
         base_url = self.usersettings.get_geo_base_url()
-        url = f"{base_url}/api/v3/crosssection?geoareaid=1&path=" + str(coords).replace(" ", "") 
-        url += "&geomodelid=" + str(settings.modelid)
-        url += "&width=" + str(settings.width)
-        url += "&height=" + str(settings.height)
-        url += "&maxdepth=" + str(settings.depth)
-        url += "&linepointdistance="
-        url += str(settings.linepoint) if settings.modelid != -1 else "-1"
+        url = f"{base_url}/api/v3/crosssection"
+        params = {
+            'geoareaid': 1,
+            'path': json.dumps(coords, separators=(',', ':')),
+            'geomodelid': settings.modelid,
+            'width': settings.width,
+            'height': settings.height,
+            'maxdepth': settings.depth,
+            'linepointdistance': (
+                settings.linepoint if settings.modelid != -1 else -1
+            ),
+        }
         if settings.drilldistance > 0:
-            url += "&MaxBoringDistance=" + str(settings.drilldistance)
-        # when i am debugging making large / weird crosssections 
-        if os.getlogin() == 'NPA': url += "&APIStat=True"
-        print(url)
+            params['MaxBoringDistance'] = settings.drilldistance
+        if getpass.getuser().upper() == 'NPA':
+            params['APIStat'] = True
 
-        req = requests.get(url, headers={'authorization': self.apiKeyGetter.getApiKey()})
-        if req.status_code == 400: # maybe change to any failure code.
-            reg = re.search('(?s)(?<=<h2>)(.+?)(?=</h2>)', req.text) # Get the error
-            error = re.sub('<[^>]*>', '', reg.group(1)).strip() #strip whitespace or italics/bold
-            debugMsg(error) # print to debug
+        token = service_token or self.apiKeyGetter.getApiKey()
+        if token:
+            params['serviceToken'] = token
+
+        debugMsg(f"Requesting cross section from '{url}'")
+        try:
+            req = requests.get(
+                url,
+                params=params,
+                timeout=90,
+                **get_requests_verify_kwarg(url, self.usersettings),
+            )
+        except requests.RequestException as exc:
+            message = f"Could not reach the cross-section service: {exc}"
+            debugMsg(message)
+            return ("error", message)
+
+        if not req.ok:
+            error = self.getCrosssectionError(req)
+            debugMsg(error)
             return ("error", error)
 
-        json = req.json()
-        return json
+        try:
+            section = req.json()
+        except ValueError:
+            message = (
+                "The cross-section service returned an invalid response "
+                f"(HTTP {req.status_code})."
+            )
+            debugMsg(message)
+            return ("error", message)
+
+        if not isinstance(section, dict):
+            return (
+                "error",
+                "The cross-section service returned an unexpected response.",
+            )
+        return section
+
+    def getCrosssectionError(self, response):
+        message = ''
+        try:
+            payload = response.json()
+            if isinstance(payload, dict):
+                message = (
+                    payload.get('Message')
+                    or payload.get('message')
+                    or payload.get('ExceptionMessage')
+                    or ''
+                )
+        except ValueError:
+            pass
+
+        if not message:
+            match = re.search(
+                r'(?s)(?<=<h2>)(.+?)(?=</h2>)',
+                response.text or '',
+            )
+            if match:
+                message = re.sub('<[^>]*>', '', match.group(1)).strip()
+
+        if not message:
+            message = (response.text or '').strip()
+        if not message:
+            message = response.reason or 'Unknown service error'
+
+        message = re.sub(r'\s+', ' ', message)[:500]
+        return (
+            f"Cross-section service returned HTTP "
+            f"{response.status_code}: {message}"
+        )
     
     def fixSvg(self, svg, settings):
         # The returned SVG is missing parts to render currectly. 
@@ -411,4 +540,3 @@ class Crosssection():
         self.composition = project.layoutManager().layoutByName(name)
         self.iface.openLayoutDesigner(self.composition)
 
-        

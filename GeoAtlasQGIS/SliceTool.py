@@ -92,15 +92,19 @@ class SliceTool():
         quri.setParam("format", 'image/png')
         quri.setParam("layers", slice_type.replace("_", "-") + "-" + str(model))
         quri.setParam("styles", 'default')
-        base_url = self.usersettings.get_geo_base_url()
-        url = f"{base_url}/mapv2/slice-tools?VERSION%3D1.3.0%26TRANSPARENT%3DTRUE%26LAYERS%3D" + slice_type 
+        slice_base_url = self.usersettings.get_geo_slice_base_url()
+        if self.usersettings.use_localhost_test_endpoint():
+            url = f"{slice_base_url}/slice-tools?VERSION%3D1.3.0%26TRANSPARENT%3DTRUE%26LAYERS%3D" + slice_type
+        else:
+            url = f"{slice_base_url}/mapv2/slice-tools?VERSION%3D1.3.0%26TRANSPARENT%3DTRUE%26LAYERS%3D" + slice_type
         url += URLPART2 + str(model)
         url += URLPART3
         if slice_type == "slice_kote":
             url += "level:" + str(depth)
         if slice_type == "slice_dhm":
             url += "depth:" + str(abs(depth))
-        url += "&token=" + self.apiKeyGetter.getApiKeyNoBearer()
+        if not self.usersettings.use_localhost_test_endpoint():
+            url += "&serviceToken=" + self.apiKeyGetter.getApiKeyNoBearer()
         quri.setParam("url", url)
         uri = str(quri.encodedUri())[2:-1] #Removes "" around the string 
         debugMsg("Slice uri: " + urllib.parse.unquote(uri))

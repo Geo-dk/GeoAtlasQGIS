@@ -1,11 +1,6 @@
-import requests
-from datetime import datetime, timedelta
-import urllib.parse
-import json
-import base64
-
 from qgis.core import Qgis
-from qgis.gui import QgsMessageBar
+from PyQt5.QtWidgets import QMessageBox
+
 from .mysettings import *
 from .utils import *
 
@@ -13,82 +8,56 @@ class ApiKeyGetter():
     def __init__(self, iface, settings):
         self.iface = iface
         self.settings = settings
-        self.apiKey = None
-        self.username = self.settings.value('username')
-        self.password = self.settings.value('password')
-        self.role = self.settings.value('role')
-        self.use_dev_environment = self.settings.value('use_dev_environment')
-        self.time_last_key = None
+        self.service_token = self._normalize_token(self.settings.value('service_token'))
+        self.endpoint_environment = self.settings.get_endpoint_environment()
+        self.missing_service_token_popup_shown = False
 
-    # this method is only relevant for settings regarding getting a GAL API key.
+    def _normalize_token(self, token):
+        token = (token or '').strip()
+        if token.lower().startswith('bearer '):
+            token = token[7:].strip()
+        return token
+
     def settingsHasChanged(self):
         changed = False
-        if self.settings.value('username') != self.username:
+        service_token = self._normalize_token(self.settings.value('service_token'))
+        if service_token != self.service_token:
             changed = True
-            self.username = self.settings.value('username')
-        if self.settings.value('password') != self.password:
+            self.service_token = service_token
+            self.missing_service_token_popup_shown = False
+        endpoint_environment = self.settings.get_endpoint_environment()
+        if endpoint_environment != self.endpoint_environment:
             changed = True
-            self.password = self.settings.value('password')
-        if self.settings.value('role') != self.role:
-            changed = True
-            self.role = self.settings.value('role')
-        if self.settings.value('use_dev_environment') != self.use_dev_environment:
-            changed = True
-            self.use_dev_environment = self.settings.value('use_dev_environment')
+            self.endpoint_environment = endpoint_environment
         return changed
+
+    def showMissingServiceTokenPopup(self):
+        if self.missing_service_token_popup_shown:
+            return
+
+        self.missing_service_token_popup_shown = True
+        self.iface.messageBar().pushMessage("Error", "GeoAtlas Live service token is not set. Go to Settings > Options > GeoAtlas.", level=Qgis.Warning, duration=10)
+        QMessageBox.warning(
+            self.iface.mainWindow(),
+            "GeoAtlas Live Service Token Missing",
+            "A GeoAtlas Live service token has not been set.\n\n"
+            "Open Settings > Options > GeoAtlas and paste a GeoAtlas Live service token to use the plugin."
+        )
         
 
     def getApiKey(self):
-        if self.should_get_new_key():
-            if self.settings.is_set():
-                base_url = self.settings.get_geo_base_url()
-                s = f"{base_url}/token?username=" + urllib.parse.quote(self.username)
-                s += "&password=" + urllib.parse.quote(self.password)
-                s += "&role=" + urllib.parse.quote(self.role)
-                debugMsg("Getting new API Key from GAL api with url: " + s)
-                r = requests.get(s)
-                if r.text:
-                    keyNoQuote = r.text.replace('\"','')
-                    tempkey = keyNoQuote.split('.')[1]
-                    while len(tempkey) % 4 != 0:
-                        tempkey += '='
-                    decoded = base64.urlsafe_b64decode(tempkey).decode('utf-8')
-                    js = json.loads(decoded)
-                    if js['GAL.GeoModels'] == '':
-                        self.iface.messageBar().pushMessage("Error", "No models for specified Role. Is the role correct in settings?", level=Qgis.Warning, duration=10)
-                        return None
-                    self.apiKey = "Bearer " + keyNoQuote #Remove quotes which surrounds the key.
-                    self.time_last_key = datetime.now()
-                    return self.apiKey
-                else:
-                    self.iface.messageBar().pushMessage("Error", "User/Password/Role is wrong. Goto menu Settings>Options>GeoAtlas", level=Qgis.Warning, duration=10)
-                    return None
-            else:
-                if not self.settings.value('role') or not self.settings.value('password') or not self.settings.value('username'):
-                    self.iface.messageBar().pushMessage("Error", "User/Password/Role is not set. Goto menu Settings>Options>GeoAtlas", level=Qgis.Warning, duration=10)
-        else:
-            return self.apiKey
+        self.settingsHasChanged()
+        if self.settings.is_set():
+            token = self._normalize_token(self.settings.value('service_token'))
+            self.service_token = token
+            self.missing_service_token_popup_shown = False
+            return token
 
-    def printApiKey(self):
-        debugMsg(self.apiKey)
-
-    def getApiKeyNoBearer(self):
-        apikey = self.getApiKey()
-        if apikey is not None:
-            return apikey[6:].strip()
+        self.showMissingServiceTokenPopup()
         return None
 
-    def should_get_new_key(self):
-        if self.settingsHasChanged(): #If we changed the login. Should be the first check, since it updates the information if it is changed.
-            debugMsg("Settings have changed, getting new API key.")
-            return True
-        if self.apiKey is None or len(self.apiKey) < 15: #If something went wrong or we didnt get a login
-            debugMsg("API key is None or too short, getting new API key.")
-            return True
-        if self.time_last_key is None: #If the login is too old
-            debugMsg("Time last key is None, getting new API key.")
-            return True
-        if self.time_last_key < datetime.now() - timedelta(hours=1):
-            debugMsg("API key is older than 1 hour, getting new API key.")
-            return True
-        return False
+    def printApiKey(self):
+        debugMsg(self.getApiKey())
+
+    def getApiKeyNoBearer(self):
+        return self.getApiKey()

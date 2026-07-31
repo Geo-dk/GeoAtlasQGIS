@@ -199,6 +199,40 @@ svg {
      </item>
     </layout>
    </item>
+   <item row="5" column="2">
+    <layout class="QHBoxLayout" name="zoomLayout">
+     <item>
+      <widget class="QToolButton" name="ZoomOut">
+       <property name="toolTip">
+        <string>Zoom out of the cross section</string>
+       </property>
+       <property name="text">
+        <string>−</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QToolButton" name="ZoomFit">
+       <property name="toolTip">
+        <string>Fit the cross section to the panel</string>
+       </property>
+       <property name="text">
+        <string>Fit</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QToolButton" name="ZoomIn">
+       <property name="toolTip">
+        <string>Zoom in on the cross section</string>
+       </property>
+       <property name="text">
+        <string>+</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
   </layout>
  </widget>
  <customwidgets>

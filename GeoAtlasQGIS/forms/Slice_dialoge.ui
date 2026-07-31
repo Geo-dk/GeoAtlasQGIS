@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>168</width>
-    <height>258</height>
+    <width>220</width>
+    <height>285</height>
    </rect>
   </property>
   <property name="sizePolicy">
@@ -54,19 +54,25 @@
      </property>
      <property name="minimumSize">
       <size>
-       <width>150</width>
-       <height>255</height>
-      </size>
-     </property>
-     <property name="maximumSize">
-      <size>
-       <width>150</width>
-       <height>254</height>
+       <width>210</width>
+       <height>280</height>
       </size>
      </property>
      <layout class="QGridLayout" name="gridLayout">
+      <property name="leftMargin">
+       <number>8</number>
+      </property>
+      <property name="topMargin">
+       <number>8</number>
+      </property>
+      <property name="rightMargin">
+       <number>8</number>
+      </property>
+      <property name="bottomMargin">
+       <number>8</number>
+      </property>
       <property name="verticalSpacing">
-       <number>6</number>
+       <number>8</number>
       </property>
       <item row="0" column="0">
        <layout class="QHBoxLayout" name="horizontalLayout">
@@ -94,19 +100,19 @@
             <property name="minimumSize">
              <size>
               <width>0</width>
-              <height>45</height>
+              <height>72</height>
              </size>
             </property>
             <property name="maximumSize">
              <size>
               <width>16777215</width>
-              <height>45</height>
+              <height>72</height>
              </size>
             </property>
             <property name="baseSize">
              <size>
               <width>0</width>
-              <height>40</height>
+              <height>72</height>
              </size>
             </property>
             <property name="title">
@@ -120,7 +126,7 @@
               <number>2</number>
              </property>
              <property name="topMargin">
-              <number>2</number>
+              <number>18</number>
              </property>
              <property name="rightMargin">
               <number>2</number>
@@ -198,11 +204,11 @@
       </item>
       <item row="3" column="0">
        <widget class="QPushButton" name="Refresh">
-        <property name="maximumSize">
-         <size>
-          <width>150</width>
-          <height>16777215</height>
-         </size>
+       <property name="maximumSize">
+        <size>
+         <width>210</width>
+         <height>16777215</height>
+        </size>
         </property>
         <property name="baseSize">
          <size>
@@ -255,7 +261,7 @@
           </property>
           <property name="maximumSize">
            <size>
-            <width>146</width>
+            <width>200</width>
             <height>16777215</height>
            </size>
           </property>
@@ -274,11 +280,11 @@
       </item>
       <item row="1" column="0">
        <widget class="QComboBox" name="ModelComboBox">
-        <property name="maximumSize">
-         <size>
-          <width>150</width>
-          <height>16777215</height>
-         </size>
+       <property name="maximumSize">
+        <size>
+         <width>210</width>
+         <height>16777215</height>
+        </size>
         </property>
         <property name="baseSize">
          <size>
