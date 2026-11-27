@@ -8,6 +8,18 @@ import urllib3
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+_map_layer_type = getattr(QgsMapLayer, "LayerType", QgsMapLayer)
+VECTOR_LAYER_TYPE = _map_layer_type.VectorLayer
+
+_geometry_type = getattr(QgsWkbTypes, "GeometryType", QgsWkbTypes)
+POINT_GEOMETRY_TYPE = _geometry_type.PointGeometry
+LINE_GEOMETRY_TYPE = _geometry_type.LineGeometry
+
+_message_level = getattr(Qgis, "MessageLevel", Qgis)
+MESSAGE_INFO = _message_level.Info
+MESSAGE_WARNING = _message_level.Warning
+MESSAGE_CRITICAL = _message_level.Critical
+
 GEOATLAS_TLS_VERIFICATION_DISABLED_HOSTS = {
     'data.geo.dk',
     'datau.geo.dk',
@@ -59,7 +71,9 @@ def reduceTo2dList(largeList):
 
 def debugMsg(message):
     #Puts text in the logs.
-    QgsMessageLog.logMessage(str(message), tag="GeoAtlas", level = Qgis.Info)
+    QgsMessageLog.logMessage(
+        str(message), tag="GeoAtlas", level=MESSAGE_INFO
+    )
 
 def add_service_token_to_url(url, service_token):
     if not url or not service_token:
@@ -244,6 +258,10 @@ def getRotationOfLine(coords):
 
 def layerIsVector(layer):
     if layer is not None: # Might give problems? Not sure. Dont see why but u never know
-        if layer.type() == QgsVectorLayer.VectorLayer and layer.geometryType() == QgsWkbTypes.LineGeometry:
+        if (
+            layer.type() == VECTOR_LAYER_TYPE
+            and layer.geometryType()
+            == LINE_GEOMETRY_TYPE
+        ):
             return True
     return False

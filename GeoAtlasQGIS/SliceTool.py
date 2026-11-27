@@ -1,11 +1,15 @@
 import urllib.parse
 from .Slice_dialog import *
-from PyQt5.QtWidgets import *
-from PyQt5.QtCore import *
-from PyQt5.QtXml import *
+from qgis.PyQt.QtCore import *
+from qgis.PyQt.QtWidgets import *
+from qgis.PyQt.QtXml import *
 from .utils import *
 from qgis.gui import *
 from qgis.core import *
+
+_message_level = getattr(Qgis, "MessageLevel", Qgis)
+MESSAGE_WARNING = _message_level.Warning
+MESSAGE_CRITICAL = _message_level.Critical
 
  
 MAPTYPE = "IgnoreGetFeatureInfoUrl=1&IgnoreGetMapUrl=1&contextualWMSLegend=0&crs=EPSG:25832&dpiMode=7&featureCount=10&format=image/png&layers=" #slice-kote-524 #TYPE_MODELID
@@ -52,7 +56,7 @@ class SliceTool():
             self.show_ui()
         else:
             self.iface.messageBar().pushMessage("Error:", "Something went wrong with getting slice. Possibly a connection problem. If error persist, contact data@geo.dk",
-            level=Qgis.Critical, duration=5)
+            level=MESSAGE_CRITICAL, duration=5)
 
 
     def make_ui(self):
@@ -61,7 +65,10 @@ class SliceTool():
         self.dock.setWidget(self.dlg)
 
     def show_ui(self):
-        self.iface.addDockWidget( Qt.BottomDockWidgetArea, self.dock )
+        self.iface.addDockWidget(
+            Qt.DockWidgetArea.BottomDockWidgetArea,
+            self.dock,
+        )
 
     def updateSlice(self):
         self.getModels()
@@ -73,7 +80,7 @@ class SliceTool():
         else:
             self.wmsLayer.setName("GAL - Failed in finding models")
             self.dlg.updatelayerName("GAL - Failed in finding models")
-            self.iface.messageBar().pushMessage("Warning:", "No models could be found for current area", level=Qgis.Warning, duration=5)
+            self.iface.messageBar().pushMessage("Warning:", "No models could be found for current area", level=MESSAGE_WARNING, duration=5)
 
             
 

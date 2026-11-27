@@ -13,8 +13,8 @@ Flow:
 import os
 import requests
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QDockWidget
+from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtWidgets import QDockWidget
 from qgis.core import (
     Qgis,
     QgsApplication,
@@ -22,6 +22,7 @@ from qgis.core import (
     QgsCoordinateTransform,
     QgsFeature,
     QgsGeometry,
+    QgsMapLayer,
     QgsPointXY,
     QgsProject,
     QgsTask,
@@ -32,6 +33,13 @@ from qgis.gui import QgsMapToolEmitPoint
 
 from .Borehole_dialog import BoreholeDialog
 from .utils import add_layer_to_group, add_service_token_to_url, get_requests_verify_kwarg
+
+
+_map_layer_type = getattr(QgsMapLayer, "LayerType", QgsMapLayer)
+VECTOR_LAYER_TYPE = _map_layer_type.VectorLayer
+_geometry_type = getattr(QgsWkbTypes, "GeometryType", QgsWkbTypes)
+POINT_GEOMETRY_TYPE = _geometry_type.PointGeometry
+MESSAGE_WARNING = getattr(Qgis, "MessageLevel", Qgis).Warning
 
 
 GEOAREA_ID = 1
@@ -49,8 +57,8 @@ MAX_COLOCATED_CANDIDATES = 5
 def layerIsPoint(layer):
     return (
         layer is not None
-        and layer.type() == QgsVectorLayer.VectorLayer
-        and layer.geometryType() == QgsWkbTypes.PointGeometry
+        and layer.type() == VECTOR_LAYER_TYPE
+        and layer.geometryType() == POINT_GEOMETRY_TYPE
     )
 
 
@@ -111,7 +119,7 @@ class BoreholeTool():
     def showError(self, message):
         self.clearMarker()
         self.resetDialogState(message)
-        self.iface.messageBar().pushMessage("Warning:", message, level=Qgis.Warning, duration=5)
+        self.iface.messageBar().pushMessage("Warning:", message, level=MESSAGE_WARNING, duration=5)
 
     def buildStatusMessage(self, metadata, source, candidate_group):
         borehole_number = metadata.get("BoreholeNumber", "Unknown")
@@ -519,7 +527,10 @@ class BoreholeTool():
             return
 
         if not self.dock_added:
-            self.iface.addDockWidget(Qt.RightDockWidgetArea, self.dock)
+            self.iface.addDockWidget(
+                Qt.DockWidgetArea.RightDockWidgetArea,
+                self.dock,
+            )
             self.dock_added = True
         else:
             self.dock.show()

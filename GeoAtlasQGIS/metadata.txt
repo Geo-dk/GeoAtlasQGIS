@@ -9,8 +9,9 @@
 [general]
 name=GeoAtlasQGIS 
 qgisMinimumVersion=3.32
+qgisMaximumVersion=4.99
 description=GeoAtlas Live, now in QGIS
-version=1.5
+version=2.0-beta
 author=Geo
 email=data@geo.dk
 
@@ -32,7 +33,7 @@ homepage=https://data.geo.dk/
 category=Plugins
 icon=icon.png
 # experimental flag
-experimental=False
+experimental=True
 
 # deprecated flag (applies to the whole plugin, not just a single version)
 deprecated=False

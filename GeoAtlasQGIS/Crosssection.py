@@ -1,9 +1,9 @@
 from .utils import *
 from .ApiKeyGetter import *
 from .Crosssection_dialog import CrosssectionDialog
-from PyQt5.QtCore import *
-from PyQt5.QtGui import *
-from PyQt5.QtWidgets import *
+from qgis.PyQt.QtCore import *
+from qgis.PyQt.QtGui import *
+from qgis.PyQt.QtWidgets import *
 from qgis.gui import *
 from qgis.core import *
 from qgis.PyQt.QtXml import QDomDocument
@@ -15,13 +15,30 @@ import math
 import requests
 import math
 import processing
-from processing.core.Processing import Processing
 from qgis.analysis import QgsNativeAlgorithms
 import re
-Processing.initialize()
-QgsApplication.processingRegistry().addProvider(QgsNativeAlgorithms())
+
+_message_level = getattr(Qgis, "MessageLevel", Qgis)
+MESSAGE_WARNING = _message_level.Warning
+MESSAGE_CRITICAL = _message_level.Critical
+
+if QgsApplication.processingRegistry().providerById("native") is None:
+    QgsApplication.processingRegistry().addProvider(QgsNativeAlgorithms())
 
 DEFAULTLAYERNAME = 'GAL - Lines'
+
+
+def _remove_consecutive_duplicate_coordinates(coords):
+    cleaned_coords = []
+    for coord in coords:
+        if (
+            not cleaned_coords
+            or coord[0] != cleaned_coords[-1][0]
+            or coord[1] != cleaned_coords[-1][1]
+        ):
+            cleaned_coords.append(coord)
+    return cleaned_coords
+
 
 class CrosssectionSettings():
     #Used for sending settings for crosssection around. Default values here work
@@ -77,7 +94,10 @@ class Crosssection():
         self.dlg.setSeportFunction(self.testReport)
 
     def show_ui(self):
-        self.iface.addDockWidget(Qt.BottomDockWidgetArea, self.dock )
+        self.iface.addDockWidget(
+            Qt.DockWidgetArea.BottomDockWidgetArea,
+            self.dock,
+        )
 
     def addFeatureAndSectionIt(self):
         # Go into editing mode.
@@ -128,12 +148,12 @@ class Crosssection():
                     #Get the coordinates from selected features.
                     self.crossectionFromLine(self.line)
                 else:
-                    self.iface.messageBar().pushMessage("Warning:", "Selected Line is not valid", level=Qgis.Warning, duration=5)
+                    self.iface.messageBar().pushMessage("Warning:", "Selected Line is not valid", level=MESSAGE_WARNING, duration=5)
             else:
                 # Might be incorrect to call this here.
                 self.addFeatureAndSectionIt()
         else:
-            self.iface.messageBar().pushMessage("Warning:", "No line selected or wrong layer selected.", level=Qgis.Warning, duration=5)
+            self.iface.messageBar().pushMessage("Warning:", "No line selected or wrong layer selected.", level=MESSAGE_WARNING, duration=5)
 
     def chooseOrMakeAppropriateLayer(self):
         # Looks for a the layer to work on, so we dont clutter the project
@@ -165,7 +185,24 @@ class Crosssection():
             return
         #Get the coordinates from selected features.
         coords = reduceTo2dList(line.__geo_interface__["geometry"]["coordinates"])
-        self.coords = transformToProjection(25832, coords, self.getworkinglayer())
+        transformed_coords = transformToProjection(
+            25832,
+            coords,
+            self.getworkinglayer(),
+        )
+        self.coords = _remove_consecutive_duplicate_coordinates(
+            transformed_coords,
+        )
+        if len(self.coords) < len(transformed_coords):
+            debugMsg("Removed duplicate vertices from cross-section path")
+        if len(self.coords) < 2:
+            self.iface.messageBar().pushMessage(
+                "Cross section",
+                "The selected line must contain at least two different points.",
+                level=MESSAGE_WARNING,
+                duration=10,
+            )
+            return
         self.settings = CrosssectionSettings()
         # Height and width makes sure that the crosssection is as large as possible.
         # The "-80" keeps space for the layer legend
@@ -197,7 +234,7 @@ class Crosssection():
             self.iface.messageBar().pushMessage(
                 "Cross section",
                 message,
-                level=Qgis.Critical,
+                level=MESSAGE_CRITICAL,
                 duration=10,
             )
             return
@@ -212,7 +249,7 @@ class Crosssection():
             self.iface.messageBar().pushMessage(
                 "Cross section",
                 str(section[1]),
-                level=Qgis.Warning,
+                level=MESSAGE_WARNING,
                 duration=10,
             )
             return
@@ -222,7 +259,7 @@ class Crosssection():
             self.iface.messageBar().pushMessage(
                 "Cross section",
                 message,
-                level=Qgis.Warning,
+                level=MESSAGE_WARNING,
                 duration=10,
             )
             return

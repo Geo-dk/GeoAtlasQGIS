@@ -24,8 +24,10 @@
 
 import os
 
-from PyQt5 import uic
-from PyQt5 import QtCore, QtWidgets
+from qgis.PyQt import uic
+from qgis.PyQt import QtCore, QtWidgets
+
+from .compat_web_view import CompatWebView
 
 # This loads your .ui file so that PyQt can populate your plugin with the elements from Qt Designer
 FORM_CLASS, _ = uic.loadUiType(os.path.join(
@@ -46,6 +48,7 @@ class CrosssectionDialog(QtWidgets.QDialog, FORM_CLASS):
         # http://qt-project.org/doc/qt-4.8/designer-using-a-ui-file.html
         # #widgets-and-dialogs-with-auto-connect
         self.setupUi(self)
+        self._installWebViews()
         self.Refresh.clicked.connect(updateFunction)
         self.ModelComboBox.activated.connect(updateFunction)
         self.depthNumber.setValue(self.depthslider.value())
@@ -56,6 +59,15 @@ class CrosssectionDialog(QtWidgets.QDialog, FORM_CLASS):
         self.ZoomIn.clicked.connect(self.zoomIn)
         self.htmlFrame.installEventFilter(self)
         self.htmlFrame.loadFinished.connect(self._applySvgZoom)
+        if hasattr(self.htmlFrame, "zoomRequested"):
+            self.htmlFrame.zoomRequested.connect(self._nativeZoomRequested)
+
+    def _installWebViews(self):
+        self.htmlFrame = CompatWebView(self.htmlFrameHost)
+        layout = QtWidgets.QVBoxLayout(self.htmlFrameHost)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.htmlFrame)
+        self.legendFrame = self.htmlFrame
 
     def setHtml(self, html):
         #Uses WebKitView as WebEngine has to be started before QGIS
@@ -81,6 +93,14 @@ class CrosssectionDialog(QtWidgets.QDialog, FORM_CLASS):
         self.ZoomIn.setEnabled(self._zoom_factor < self.MAX_ZOOM_FACTOR)
 
     def _applySvgZoom(self, loaded=True):
+        if hasattr(self.htmlFrame, "setSvgZoomFactor"):
+            self.htmlFrame.setSvgZoomFactor(
+                self._zoom_factor,
+                self._zoom_anchor,
+            )
+            self._zoom_anchor = None
+            return
+
         factor = self._zoom_factor
         anchor_x = 'null'
         anchor_y = 'null'
@@ -336,8 +356,15 @@ class CrosssectionDialog(QtWidgets.QDialog, FORM_CLASS):
             'anchor_x': anchor_x,
             'anchor_y': anchor_y,
         }
-        self.htmlFrame.page().mainFrame().evaluateJavaScript(script)
+        self.htmlFrame.evaluateJavaScript(script)
         self._zoom_anchor = None
+
+    def _nativeZoomRequested(self, delta, position):
+        anchor = (position.x(), position.y())
+        if delta > 0:
+            self.setZoomFactor(self._zoom_factor + self.ZOOM_STEP, anchor)
+        elif delta < 0:
+            self.setZoomFactor(self._zoom_factor - self.ZOOM_STEP, anchor)
 
     def fitToPanel(self):
         self.setZoomFactor(1.0)
@@ -351,9 +378,13 @@ class CrosssectionDialog(QtWidgets.QDialog, FORM_CLASS):
     def eventFilter(self, watched, event):
         if (
             watched is self.htmlFrame
-            and event.type() == QtCore.QEvent.Wheel
+            and event.type() == QtCore.QEvent.Type.Wheel
         ):
-            position = event.pos()
+            position = (
+                event.position().toPoint()
+                if hasattr(event, "position")
+                else event.pos()
+            )
             if not self._pointIsOverSvg(position):
                 return super().eventFilter(watched, event)
             anchor = (position.x(), position.y())
@@ -370,13 +401,16 @@ class CrosssectionDialog(QtWidgets.QDialog, FORM_CLASS):
             return True
         if (
             watched is self.htmlFrame
-            and event.type() == QtCore.QEvent.Resize
+            and event.type() == QtCore.QEvent.Type.Resize
             and self._zoom_factor == 1.0
         ):
             QtCore.QTimer.singleShot(0, self._applySvgZoom)
         return super().eventFilter(watched, event)
 
     def _pointIsOverSvg(self, position):
+        if not self.htmlFrame.supports_synchronous_javascript:
+            return True
+
         script = """
             (function () {
                 var svg = document.querySelector('.flex-container > svg');
@@ -395,9 +429,7 @@ class CrosssectionDialog(QtWidgets.QDialog, FORM_CLASS):
             'x': float(position.x()),
             'y': float(position.y()),
         }
-        return bool(
-            self.htmlFrame.page().mainFrame().evaluateJavaScript(script)
-        )
+        return bool(self.htmlFrame.evaluateJavaScript(script))
 
     def setLegend(self, html):
         #Uses WebKitView as WebEngine has to be started before QGIS

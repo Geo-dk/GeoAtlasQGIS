@@ -1,8 +1,10 @@
 from qgis.core import Qgis
-from PyQt5.QtWidgets import QMessageBox
+from qgis.PyQt.QtWidgets import QMessageBox
 
 from .mysettings import *
 from .utils import *
+
+MESSAGE_WARNING = getattr(Qgis, "MessageLevel", Qgis).Warning
 
 class ApiKeyGetter():
     def __init__(self, iface, settings):
@@ -36,7 +38,7 @@ class ApiKeyGetter():
             return
 
         self.missing_service_token_popup_shown = True
-        self.iface.messageBar().pushMessage("Error", "GeoAtlas Live service token is not set. Go to Settings > Options > GeoAtlas.", level=Qgis.Warning, duration=10)
+        self.iface.messageBar().pushMessage("Error", "GeoAtlas Live service token is not set. Go to Settings > Options > GeoAtlas.", level=MESSAGE_WARNING, duration=10)
         QMessageBox.warning(
             self.iface.mainWindow(),
             "GeoAtlas Live Service Token Missing",

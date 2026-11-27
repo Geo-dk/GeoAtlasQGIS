@@ -123,7 +123,7 @@
     </layout>
    </item>
    <item row="0" column="0" rowspan="6">
-    <widget class="QWebView" name="htmlFrame" native="true">
+    <widget class="QWidget" name="htmlFrameHost" native="true">
      <property name="baseSize">
       <size>
        <width>0</width>
@@ -235,13 +235,6 @@ svg {
    </item>
   </layout>
  </widget>
- <customwidgets>
-  <customwidget>
-   <class>QWebView</class>
-   <extends>QWidget</extends>
-   <header>qwebview.h</header>
-  </customwidget>
- </customwidgets>
  <resources/>
  <connections>
   <connection>

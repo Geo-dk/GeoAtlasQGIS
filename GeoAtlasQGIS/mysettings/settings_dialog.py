@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 import os
-from PyQt5 import QtGui, uic
-from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QFileDialog
+from qgis.PyQt import QtGui, uic
+from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtWidgets import QFileDialog
 from qgis.gui import (QgsOptionsPageWidget)
-from PyQt5.QtWidgets import  QVBoxLayout
+from qgis.PyQt.QtWidgets import QVBoxLayout
 from .qgissettingmanager import *
 from .settings import (
     ENDPOINT_ENVIRONMENT_OPTIONS,
@@ -27,7 +27,6 @@ class ConfigOptionsPage(QgsOptionsPageWidget):
         self.config_widget = ConfigDialog(self.settings)
         layout = QVBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setMargin(0)
         self.setLayout(layout)
         layout.addWidget(self.config_widget)
         self.setObjectName('GeoAtlasOptions')
@@ -46,7 +45,9 @@ class ConfigDialog(WIDGET, BASE, SettingDialog):
             self.endpoint_environment.addItem(label, value)
         self.advanced_developer_options_groupbox.setVisible(False)
         self.advanced_developer_options_toggle.setChecked(False)
-        self.advanced_developer_options_toggle.setArrowType(Qt.RightArrow)
+        self.advanced_developer_options_toggle.setArrowType(
+            Qt.ArrowType.RightArrow
+        )
         self.endpoint_environment_acknowledgement.setChecked(False)
         self.endpoint_environment.setEnabled(False)
         
@@ -71,7 +72,11 @@ class ConfigDialog(WIDGET, BASE, SettingDialog):
 
     def setAdvancedDeveloperOptionsVisible(self, visible):
         self.advanced_developer_options_groupbox.setVisible(visible)
-        arrow = Qt.DownArrow if visible else Qt.RightArrow
+        arrow = (
+            Qt.ArrowType.DownArrow
+            if visible
+            else Qt.ArrowType.RightArrow
+        )
         self.advanced_developer_options_toggle.setArrowType(arrow)
         if not visible:
             self.endpoint_environment_acknowledgement.setChecked(False)

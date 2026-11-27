@@ -1,5 +1,5 @@
-from PyQt5.QtWidgets import QMenu
-from PyQt5.QtGui import QIcon
+from qgis.PyQt.QtGui import QIcon
+from qgis.PyQt.QtWidgets import QMenu
 import requests
 import time
 import urllib.parse

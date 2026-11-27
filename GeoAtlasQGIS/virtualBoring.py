@@ -1,7 +1,7 @@
 from qgis.gui import *
 from qgis.core import *
-from PyQt5.QtWidgets import *
-from PyQt5.QtCore import *
+from qgis.PyQt.QtCore import *
+from qgis.PyQt.QtWidgets import *
 from .utils import *
 from .ApiKeyGetter import *
 from .virtualBoring_dialog import *
@@ -65,14 +65,20 @@ class VirtualBoringTool():
         return outFeats
 
     def updateBoring(self):
-        self.iface.addDockWidget( Qt.RightDockWidgetArea, self.dock )
+        self.iface.addDockWidget(
+            Qt.DockWidgetArea.RightDockWidgetArea,
+            self.dock,
+        )
         debugMsg("Updating a boring from dropdown")
         # Use task for multithreading
         self.sectionTask = QgsTask.fromFunction('Update Boring', self.makeBoring, self.x, self.y, self.setModel(), self.dlg.getDepth(), self.apiKeyGetter.getApiKey(), on_finished=self.boringcallback)
         QgsApplication.taskManager().addTask(self.sectionTask)
 
     def firstBoring(self):
-        self.iface.addDockWidget( Qt.RightDockWidgetArea, self.dock )
+        self.iface.addDockWidget(
+            Qt.DockWidgetArea.RightDockWidgetArea,
+            self.dock,
+        )
         debugMsg("Making a new boring")
         # Use task for multithreading
         self.sectionTask = QgsTask.fromFunction('Update Boring', self.makeBoring, self.x, self.y, self.getCurrentModel(), self.dlg.getDepth(), self.apiKeyGetter.getApiKey(), on_finished=self.boringcallback)
@@ -97,7 +103,10 @@ class VirtualBoringTool():
         self.dock = QDockWidget("VirtualBoring", self.iface.mainWindow())
         self.dlg.setUpdateFunction(self.updateBoring)
         self.dock.setWidget(self.dlg)
-        self.iface.addDockWidget(Qt.RightDockWidgetArea, self.dock)
+        self.iface.addDockWidget(
+            Qt.DockWidgetArea.RightDockWidgetArea,
+            self.dock,
+        )
 
     def getUrlToBoring(self):
         pass

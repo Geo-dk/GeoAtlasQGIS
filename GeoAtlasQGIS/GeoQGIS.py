@@ -21,9 +21,9 @@
  *                                                                         *
  ***************************************************************************/
 """
-from PyQt5.QtCore import *
-from PyQt5.QtGui import *
-from PyQt5.QtWidgets import *
+from qgis.PyQt.QtCore import *
+from qgis.PyQt.QtGui import *
+from qgis.PyQt.QtWidgets import *
 # Initialize Qt resources from file resources.py
 
 from qgis.gui import *
@@ -275,13 +275,16 @@ class GeoQGIS:
     def helpmessagebox(self):
         msgBox = QMessageBox()
         msgBox.setWindowTitle( "Help" )
-        msgBox.setTextFormat( Qt.RichText )
+        msgBox.setTextFormat(Qt.TextFormat.RichText)
         msgBox.setText( "<br>We have two manuals to help you along<br>" 
             + "GeoAtlasLive Manual: <a href='{0}'>{0}</a><br><br>".format("https://wgn.geo.dk/geodata/GeoAtlasLive_Manual.pdf")
             + "Plugin Manual: <a href='{0}'>{0}</a><br><br>".format("https://wgn.geo.dk/geodata/GeoAtlasPlugin_Manual.pdf"))
 
-        msgBox.setStandardButtons( QMessageBox.Ok )
-        msgBox.exec_() 
+        msgBox.setStandardButtons(QMessageBox.StandardButton.Ok)
+        execute_dialog = getattr(msgBox, "exec", None)
+        if execute_dialog is None:
+            execute_dialog = getattr(msgBox, "exec_")
+        execute_dialog()
 
     def aboutmessagebox(self):
         title = "About"

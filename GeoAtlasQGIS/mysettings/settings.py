@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 import os
 import sys
-from PyQt5.QtCore import QFileInfo, QObject
-from PyQt5.QtWidgets import QApplication, QWidget, QInputDialog, QLineEdit, QFileDialog
-from PyQt5.QtGui import QIcon
+from qgis.PyQt.QtCore import QFileInfo, QObject
+from qgis.PyQt.QtWidgets import QApplication, QWidget, QInputDialog, QLineEdit, QFileDialog
+from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt import QtCore
 
 from .qgissettingmanager import *
@@ -107,7 +107,11 @@ class Settings(SettingManager):
 
         if environment == 'localhost':
             return LOCALHOST_TEST_AUTH_BASE_URL.rstrip('/') + '/en/auth'
-        if environment in ('datau', 'datat', 'datapp'):
+        if environment == 'datat':
+            return 'https://autht.galt.geo.dk/en/auth'
+        if environment == 'datapp':
+            return 'https://authpp.galt.geo.dk/en/auth'
+        if environment == 'datau':
             return 'https://auth.galt.geo.dk/en/auth'
         return 'https://auth.gal.geo.dk/en/auth'
 
