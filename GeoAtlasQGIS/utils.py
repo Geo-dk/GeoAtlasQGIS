@@ -189,14 +189,14 @@ def getModelsFromCoordList(coordinates, apikey, base_url='https://data.geo.dk'):
 def get_models_for_bounding_box(bbox, apikey, base_url='https://data.geo.dk'):
     url = f"{base_url}/api/v3/geomodel?geoareaid=1&bbox=" + bbox.to_string()
     url = add_service_token_to_url(url, apikey)
-    message = requests.get(url, **get_requests_verify_kwarg(url))
+    message = requests.get(url, timeout=30, **get_requests_verify_kwarg(url))
     return message.json()
 
 def get_models_for_point(point, elemdict, apikey, base_url='https://data.geo.dk'):
     url = f"{base_url}/api/v3/geomodel?geoareaid=1&x=" + str(point[0]) + "&y=" + str(point[1])
     url = add_service_token_to_url(url, apikey)
     debugMsg("Requesting models for point with url: " + url)
-    models = requests.get(url, **get_requests_verify_kwarg(url)).json()
+    models = requests.get(url, timeout=30, **get_requests_verify_kwarg(url)).json()
     if not elemdict:
         debugMsg("Model geometry cache is unavailable, using geomodel API response without polygon filtering")
         return models

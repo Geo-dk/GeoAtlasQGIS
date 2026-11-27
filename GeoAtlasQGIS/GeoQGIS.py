@@ -205,7 +205,7 @@ class GeoQGIS:
             debugMsg(f"Failed to refresh model cache: {exc}")
         self.sync_model_geometry_cache()
         
-        token_regex = r'(?P<prefix>(&|%26)?)(?P<key>serviceToken|token)(?P<separator>[=:]|%3A|%3D)(?P<Token>[\d\w\.=+-_\/]*)'
+        param_regex = r'(?P<prefix>(&|%26)?)(?P<key>serviceToken|token)(?P<separator>[=:]|%3A|%3D)(?P<Token>[\d\w\.=+-_\/]*)'
         # Find all layers with GeoAtlas Live service token parameters and refresh them.
         for layer in self.iface.mapCanvas().layers():
             if not layer.name().startswith("GAL"):
@@ -217,14 +217,14 @@ class GeoQGIS:
             if not callable(getattr(layer.dataProvider(), "dataSourceUri", None)):
                 continue
             uri = layer.dataProvider().dataSourceUri()
-            token_match = re.search(token_regex, uri)
-            if not token_match:
+            param_match = re.search(param_regex, uri)
+            if not param_match:
                 continue
             # make sure the function exists, else we crash
             if callable(getattr(layer, "setDataSource", None)):
                 debugMsg("  Updated Token for layer: " + layer.name())
-                replacement = f"{token_match.group('prefix')}serviceToken{token_match.group('separator')}{self.apiKeyGetter.getApiKeyNoBearer()}"
-                uri = re.sub(token_regex, replacement, uri, count=1)
+                replacement = f"{param_match.group('prefix')}serviceToken{param_match.group('separator')}{self.apiKeyGetter.getApiKeyNoBearer()}"
+                uri = re.sub(param_regex, replacement, uri, count=1)
                 layer.setDataSource(uri, layer.name(), 'wms', QgsDataProvider.ProviderOptions()) 
 
 

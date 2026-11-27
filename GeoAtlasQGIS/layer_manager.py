@@ -3,7 +3,7 @@ from qgis.PyQt.QtWidgets import QMenu
 import requests
 import time
 import urllib.parse
-import xml.etree.ElementTree as ET
+from qgis.PyQt.QtXml import QDomDocument
 import base64
 import json
 from qgis.core import QgsProject, QgsRasterLayer, QgsDataSourceUri
@@ -575,19 +575,36 @@ class LayerManager:
             self._capabilities_cache[capability_url] = ([], now + self._capabilities_retry_after_seconds)
             return []
 
-        try:
-            root = ET.fromstring(response.content)
-        except ET.ParseError as exc:
+        doc = QDomDocument()
+        set_content_result = doc.setContent(response.content)
+        parsed_ok = set_content_result[0] if isinstance(set_content_result, tuple) else bool(set_content_result)
+        if not parsed_ok:
             host = urllib.parse.urlparse(capability_url).netloc
-            debugMsg(f"    Failed to parse capabilities from '{host}': {exc}")
+            debugMsg(f"    Failed to parse capabilities from '{host}'")
             self._capabilities_cache[capability_url] = ([], now + self._capabilities_retry_after_seconds)
             return []
 
         names = []
-        for name_elem in root.findall('.//{*}Layer/{*}Name'):
-            name_text = (name_elem.text or '').strip()
-            if name_text:
-                names.append(name_text)
+        stack = [doc.documentElement()]
+        while stack:
+            node = stack.pop()
+            if node.isNull():
+                continue
+            elem = node.toElement()
+            is_layer = not elem.isNull() and elem.tagName().split(':')[-1] == 'Layer'
+            children = []
+            child = node.firstChild()
+            while not child.isNull():
+                child_elem = child.toElement()
+                if not child_elem.isNull():
+                    if is_layer and child_elem.tagName().split(':')[-1] == 'Name':
+                        name_text = (child_elem.text() or '').strip()
+                        if name_text:
+                            names.append(name_text)
+                    children.append(child)
+                child = child.nextSibling()
+            for child in reversed(children):
+                stack.append(child)
 
         if names:
             host = urllib.parse.urlparse(capability_url).netloc

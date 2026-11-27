@@ -1895,7 +1895,7 @@
      </Option>
     </customproperties>
    </layer-tree-layer>
-   <layer-tree-layer id="BOREHOLE_Jupiter_8cd21744_f9bb_4970_a389_5bc09aa95d27" patch_size="0,0" name="BOREHOLE_Jupiter" legend_exp="" expanded="1" legend_split_behavior="0" checked="Qt::Unchecked">
+   <layer-tree-layer id="BOREHOLE_Jupiter_layer" patch_size="0,0" name="BOREHOLE_Jupiter" legend_exp="" expanded="1" legend_split_behavior="0" checked="Qt::Unchecked">
     <customproperties>
      <Option type="Map">
       <Option name="cached_name" value="Boringer, Jupiter" type="QString"/>

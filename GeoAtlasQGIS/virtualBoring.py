@@ -96,7 +96,7 @@ class VirtualBoringTool():
     def makeBoring(self, task, x, y, modelid, depth, apikey):
         base_url = self.usersettings.get_geo_base_url()
         url = f"{base_url}/api/v3/virtualboring?geoareaid=1&modelId=" + str(modelid) + "&type=bar&x=" + str(x) + "&y=" + str(y) + "&maxDepth=" + str(depth)
-        return requests.get(add_service_token_to_url(url, apikey), **get_requests_verify_kwarg(url, self.usersettings))
+        return requests.get(add_service_token_to_url(url, apikey), timeout=30, **get_requests_verify_kwarg(url, self.usersettings))
 
     def makeUi(self):
         self.dlg = VirtualBoringDialog(self)

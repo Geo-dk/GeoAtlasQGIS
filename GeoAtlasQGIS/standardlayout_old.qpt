@@ -376,7 +376,7 @@
      <property key="legend/title-label" value="Boringer, Geo"/>
     </customproperties>
    </layer-tree-layer>
-   <layer-tree-layer id="BOREHOLE_Jupiter_8cd21744_f9bb_4970_a389_5bc09aa95d27" name="BOREHOLE_Jupiter" checked="Qt::Unchecked" expanded="1">
+   <layer-tree-layer id="BOREHOLE_Jupiter_layer" name="BOREHOLE_Jupiter" checked="Qt::Unchecked" expanded="1">
     <customproperties>
      <property key="legend/title-label" value="Boringer, Jupiter"/>
     </customproperties>

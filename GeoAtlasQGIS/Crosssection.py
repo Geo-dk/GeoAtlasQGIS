@@ -115,12 +115,12 @@ class Crosssection():
         #TODO: Fix that this gets called without anythign to disconnect
         try:
             self.getworkinglayer().featureAdded.disconnect(self.crossSectionLastAdded)
-        except:
-            pass
+        except (TypeError, RuntimeError) as exc:
+            debugMsg(f"Could not disconnect featureAdded signal: {exc}")
         try:
             self.featureTool.deactivated.disconnect(self.removeFeatureConnect)
-        except:
-            pass
+        except (TypeError, RuntimeError) as exc:
+            debugMsg(f"Could not disconnect deactivated signal: {exc}")
 
     def crossSectionLastAdded(self, fid):
         # The featureid (fid) comes from the feature being added.
