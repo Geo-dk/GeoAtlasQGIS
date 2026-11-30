@@ -13,8 +13,8 @@ Flow:
 import os
 import requests
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QDockWidget
+from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtWidgets import QDockWidget
 from qgis.core import (
     Qgis,
     QgsApplication,
@@ -22,6 +22,7 @@ from qgis.core import (
     QgsCoordinateTransform,
     QgsFeature,
     QgsGeometry,
+    QgsMapLayer,
     QgsPointXY,
     QgsProject,
     QgsTask,
@@ -31,7 +32,14 @@ from qgis.core import (
 from qgis.gui import QgsMapToolEmitPoint
 
 from .Borehole_dialog import BoreholeDialog
-from .utils import add_layer_to_group
+from .utils import add_layer_to_group, add_service_token_to_url, get_requests_verify_kwarg
+
+
+_map_layer_type = getattr(QgsMapLayer, "LayerType", QgsMapLayer)
+VECTOR_LAYER_TYPE = _map_layer_type.VectorLayer
+_geometry_type = getattr(QgsWkbTypes, "GeometryType", QgsWkbTypes)
+POINT_GEOMETRY_TYPE = _geometry_type.PointGeometry
+MESSAGE_WARNING = getattr(Qgis, "MessageLevel", Qgis).Warning
 
 
 GEOAREA_ID = 1
@@ -49,8 +57,8 @@ MAX_COLOCATED_CANDIDATES = 5
 def layerIsPoint(layer):
     return (
         layer is not None
-        and layer.type() == QgsVectorLayer.VectorLayer
-        and layer.geometryType() == QgsWkbTypes.PointGeometry
+        and layer.type() == VECTOR_LAYER_TYPE
+        and layer.geometryType() == POINT_GEOMETRY_TYPE
     )
 
 
@@ -111,7 +119,7 @@ class BoreholeTool():
     def showError(self, message):
         self.clearMarker()
         self.resetDialogState(message)
-        self.iface.messageBar().pushMessage("Warning:", message, level=Qgis.Warning, duration=5)
+        self.iface.messageBar().pushMessage("Warning:", message, level=MESSAGE_WARNING, duration=5)
 
     def buildStatusMessage(self, metadata, source, candidate_group):
         borehole_number = metadata.get("BoreholeNumber", "Unknown")
@@ -195,7 +203,6 @@ class BoreholeTool():
 
     def fetchBorehole(self, task, x, y, buffer_distance, apikey):
         base_url = self.usersettings.get_geo_base_url()
-        headers = {"authorization": apikey}
         within_geom_url = f"{base_url}/api/v3/Borehole/GetWithinGeom"
         within_geom_params = {
             "geoAreaId": GEOAREA_ID,
@@ -207,10 +214,10 @@ class BoreholeTool():
 
         try:
             within_geom_response = requests.get(
-                within_geom_url,
-                headers=headers,
+                add_service_token_to_url(within_geom_url, apikey),
                 params=within_geom_params,
                 timeout=REQUEST_TIMEOUT_SECONDS,
+                **get_requests_verify_kwarg(within_geom_url, self.usersettings),
             )
         except requests.RequestException as exc:
             return {"error": f"GetWithinGeom request failed: {exc}"}
@@ -259,7 +266,6 @@ class BoreholeTool():
 
     def requestBoreholeSvg(self, metadata, apikey):
         base_url = self.usersettings.get_geo_base_url()
-        headers = {"authorization": apikey}
         borehole_id = metadata.get("BoreholeId")
         borehole_number = metadata.get("BoreholeNumber")
         if borehole_number in (None, "") and borehole_id in (None, ""):
@@ -287,10 +293,10 @@ class BoreholeTool():
 
             try:
                 borehole_response = requests.get(
-                    borehole_url,
-                    headers=headers,
+                    add_service_token_to_url(borehole_url, apikey),
                     params=borehole_params,
                     timeout=REQUEST_TIMEOUT_SECONDS,
+                    **get_requests_verify_kwarg(borehole_url, self.usersettings),
                 )
             except requests.RequestException as exc:
                 last_error = f"Borehole request failed for {parameter_name}={parameter_value}: {exc}"
@@ -328,7 +334,7 @@ class BoreholeTool():
         if not isinstance(details_payload, dict):
             details_payload = None
         details_payload = self.addGeoArchiveLink(details_payload, metadata)
-        legend_payload, legend_error = self.requestBoreholeLegend(metadata, headers)
+        legend_payload, legend_error = self.requestBoreholeLegend(metadata, apikey)
 
         return {
             "metadata": metadata,
@@ -363,8 +369,8 @@ class BoreholeTool():
         base_url = self.usersettings.get_geo_base_url().rstrip("/")
         return f"{base_url}/geoarchive/boreholes/{borehole_id}"
 
-    def requestBoreholeLegend(self, metadata, headers):
-        base_url = self.usersettings.get_geo_base_url()
+    def requestBoreholeLegend(self, metadata, apikey):
+        base_url = self.usersettings.get_geo_api_base_url()
         borehole_id = metadata.get("BoreholeId")
         borehole_number = metadata.get("BoreholeNumber")
         if borehole_number in (None, "") and borehole_id in (None, ""):
@@ -382,10 +388,10 @@ class BoreholeTool():
 
         try:
             legend_response = requests.get(
-                legend_url,
-                headers=headers,
+                add_service_token_to_url(legend_url, apikey),
                 params=legend_params,
                 timeout=REQUEST_TIMEOUT_SECONDS,
+                **get_requests_verify_kwarg(legend_url, self.usersettings),
             )
         except requests.RequestException as exc:
             return None, f"Legend unavailable: {exc}"
@@ -521,7 +527,10 @@ class BoreholeTool():
             return
 
         if not self.dock_added:
-            self.iface.addDockWidget(Qt.RightDockWidgetArea, self.dock)
+            self.iface.addDockWidget(
+                Qt.DockWidgetArea.RightDockWidgetArea,
+                self.dock,
+            )
             self.dock_added = True
         else:
             self.dock.show()

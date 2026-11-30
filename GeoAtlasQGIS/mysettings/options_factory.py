@@ -1,13 +1,13 @@
 import os
 from qgis.gui import (QgsOptionsWidgetFactory)
 from qgis.core import QgsApplication
-from PyQt5.QtGui import QIcon
+from qgis.PyQt.QtGui import QIcon
 from .settings_dialog import ConfigOptionsPage
 
 class OptionsFactory(QgsOptionsWidgetFactory):
 
     def __init__(self, settings):
-        super(QgsOptionsWidgetFactory, self).__init__()
+        super().__init__()
         self.settings = settings
 
     def icon(self):

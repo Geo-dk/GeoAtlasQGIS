@@ -1,10 +1,11 @@
 from qgis.gui import *
 from qgis.core import *
-from PyQt5.QtWidgets import *
-from PyQt5.QtCore import *
+from qgis.PyQt.QtCore import *
+from qgis.PyQt.QtWidgets import *
 from .utils import *
 from .ApiKeyGetter import *
 from .virtualBoring_dialog import *
+import requests
 
 class VirtualBoringTool():
     def __init__(self, iface, elemtree, apiKeyGetter, usersettings):
@@ -64,14 +65,20 @@ class VirtualBoringTool():
         return outFeats
 
     def updateBoring(self):
-        self.iface.addDockWidget( Qt.RightDockWidgetArea, self.dock )
+        self.iface.addDockWidget(
+            Qt.DockWidgetArea.RightDockWidgetArea,
+            self.dock,
+        )
         debugMsg("Updating a boring from dropdown")
         # Use task for multithreading
         self.sectionTask = QgsTask.fromFunction('Update Boring', self.makeBoring, self.x, self.y, self.setModel(), self.dlg.getDepth(), self.apiKeyGetter.getApiKey(), on_finished=self.boringcallback)
         QgsApplication.taskManager().addTask(self.sectionTask)
 
     def firstBoring(self):
-        self.iface.addDockWidget( Qt.RightDockWidgetArea, self.dock )
+        self.iface.addDockWidget(
+            Qt.DockWidgetArea.RightDockWidgetArea,
+            self.dock,
+        )
         debugMsg("Making a new boring")
         # Use task for multithreading
         self.sectionTask = QgsTask.fromFunction('Update Boring', self.makeBoring, self.x, self.y, self.getCurrentModel(), self.dlg.getDepth(), self.apiKeyGetter.getApiKey(), on_finished=self.boringcallback)
@@ -88,15 +95,18 @@ class VirtualBoringTool():
 
     def makeBoring(self, task, x, y, modelid, depth, apikey):
         base_url = self.usersettings.get_geo_base_url()
-        return requests.get(f"{base_url}/api/v3/virtualboring?geoareaid=1&modelId=" + str(modelid) + "&type=bar&x=" + str(x) + "&y=" + str(y) + "&maxDepth=" + str(depth),
-                               headers={'authorization': apikey})
+        url = f"{base_url}/api/v3/virtualboring?geoareaid=1&modelId=" + str(modelid) + "&type=bar&x=" + str(x) + "&y=" + str(y) + "&maxDepth=" + str(depth)
+        return requests.get(add_service_token_to_url(url, apikey), timeout=30, **get_requests_verify_kwarg(url, self.usersettings))
 
     def makeUi(self):
         self.dlg = VirtualBoringDialog(self)
         self.dock = QDockWidget("VirtualBoring", self.iface.mainWindow())
         self.dlg.setUpdateFunction(self.updateBoring)
         self.dock.setWidget(self.dlg)
-        self.iface.addDockWidget(Qt.RightDockWidgetArea, self.dock)
+        self.iface.addDockWidget(
+            Qt.DockWidgetArea.RightDockWidgetArea,
+            self.dock,
+        )
 
     def getUrlToBoring(self):
         pass

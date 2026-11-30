@@ -8,8 +8,8 @@
                               -------------------
         begin                : 2019-01-21
         git sha              : $Format:%H$
-        copyright            : (C) 2025 by Geo
-        email                : hmd@geo.dk
+        copyright            : (C) 2026 by Geo
+        email                : mfi@geo.dk
  ***************************************************************************/
 
 /***************************************************************************
@@ -21,9 +21,9 @@
  *                                                                         *
  ***************************************************************************/
 """
-from PyQt5.QtCore import *
-from PyQt5.QtGui import *
-from PyQt5.QtWidgets import *
+from qgis.PyQt.QtCore import *
+from qgis.PyQt.QtGui import *
+from qgis.PyQt.QtWidgets import *
 # Initialize Qt resources from file resources.py
 
 from qgis.gui import *
@@ -79,11 +79,19 @@ class GeoQGIS:
             self.settings.settings_updated.disconnect(self.reloadMenu)
         except TypeError:
             pass
+        self.settings.settings_updated.connect(self.handleSettingsUpdated)
         self.settings.settings_updated.connect(self.reloadMenu)
         self.options_factory = OptionsFactory(self.settings)
         self.options_factory.setTitle(self.tr('GeoAtlas'))
         iface.registerOptionsWidgetFactory(self.options_factory)
         iface.mapCanvas().setPreviewJobsEnabled(False)
+        self.network_access_manager = QgsNetworkAccessManager.instance()
+        try:
+            self.network_access_manager.sslErrors.connect(
+                self.ignore_geoatlas_ssl_errors
+            )
+        except (AttributeError, TypeError) as exc:
+            debugMsg(f"Could not register GeoAtlas TLS error handler: {exc}")
        
 
         # Declare instance attributes
@@ -106,17 +114,19 @@ class GeoQGIS:
         self.apiKeyGetter = ApiKeyGetter(self.iface, self.settings)
         self.apiKey = self.apiKeyGetter.getApiKey()
         self.model_manager = ModelManager(self)
+        self.endpoint_environment = self.settings.get_endpoint_environment()
         if self.apiKey is not None:
-            self.model_manager.ensureElemDict()
+            try:
+                self.model_manager.ensureElemDict()
+            except Exception as exc:
+                debugMsg(f"Failed to initialize model cache: {exc}")
         self.virtualBoring = VirtualBoringTool(self.iface, self.model_manager.elemdict, self.apiKeyGetter, self.settings)
         self.boreholeTool = BoreholeTool(self.iface, self.apiKeyGetter, self.settings)
         self.sliceTool = SliceTool(self.iface, self.model_manager.elemdict, self.apiKeyGetter, self.settings)
         self.crosssectionTool = Crosssection(self.iface, self.model_manager.elemdict, self.apiKeyGetter, self.settings)
         self.report = ReportTool(self.iface, self.apiKeyGetter)
         self.layer_manager = LayerManager(self)
-        # Timer is used for regularly updating tokens and keeping access to 
-        # wms layers as the tokens only last for 22 hours.
-        self.register_timer_for_token_updater()
+        self.sync_model_geometry_cache()
         self.update_GAL_layers_with_tokens()
         
 
@@ -135,19 +145,8 @@ class GeoQGIS:
         # noinspection PyTypeChecker,PyArgumentList,PyCallByClass
         return QCoreApplication.translate('GeoQGIS', message)
 
-    def register_timer_for_token_updater(self):
-        # When we load a new project, update the tokens in it.
-        self.iface.projectRead.connect(self.update_token_on_project_load)
-        self.timer = QTimer()
-        
-        self.timer.timeout.connect(self.update_GAL_layers_with_tokens)
-        self.timer.start(1000 * 60 * 30) #Is in miliseconds. So runs every half hour
-        # Should be okay as it last for 22 hours.
-
     def update_token_on_project_load(self):
-        # Wait for 10 seconds before updating tokens, as it seems doing it while loading 
-        # makes QGIS crash.
-        self.timer.singleShot(10000, self.update_GAL_layers_with_tokens)
+        QTimer.singleShot(10000, self.update_GAL_layers_with_tokens)
 
     def makeMenu(self):
         if self.menu and hasattr(self.menu, 'menuAction'):
@@ -161,7 +160,14 @@ class GeoQGIS:
         self.iface.mainWindow().menuBar().insertMenu( lastAction, self.menu )
         self.menu.addAction( 'Add models to map', self.model_manager.addModelsToMap)
         #self.menu.addAction( 'Print Api Key', self.apiKeyGetter.printApiKey)
-        self.menu.addAction( 'Add Boreholes to map', lambda: self.layer_manager.addLayer("GAL - Boreholes", "borehole", "borehole-labels"))
+        self.menu.addAction(
+            'Add Boreholes to map',
+            lambda: self.layer_manager.addLayer(
+                "GAL - Boreholes",
+                "borehole-filtered",
+                "borehole-labels",
+            ),
+        )
         self.menu.addAction( 'Show borehole', self.boreholeTool.changeToBoreholeTool)
         self.hydromodelsMenu = QMenu('Add hydromodels to map', self.menu)
         self.menu.addMenu(self.hydromodelsMenu)
@@ -190,13 +196,17 @@ class GeoQGIS:
         # add toolbar button and menu item
 
 
-    def update_GAL_layers_with_tokens(self):
+    def update_GAL_layers_with_tokens(self, force_model_refresh=False):
         debugMsg("Updating Tokens.")
         self.apiKey = self.apiKeyGetter.getApiKey() # update key
-        self.model_manager.ensureElemDict()
+        try:
+            self.model_manager.ensureElemDict(force_refresh=force_model_refresh)
+        except Exception as exc:
+            debugMsg(f"Failed to refresh model cache: {exc}")
+        self.sync_model_geometry_cache()
         
-        token_regex = r'(&|%26)?token([=:]|%3A|%3D)(?P<Token>[\d\w\.=+-_\/]*)'
-        #Find all layers with tokens in them, which are updatable and created by us.
+        param_regex = r'(?P<prefix>(&|%26)?)(?P<key>serviceToken|token)(?P<separator>[=:]|%3A|%3D)(?P<Token>[\d\w\.=+-_\/]*)'
+        # Find all layers with GeoAtlas Live service token parameters and refresh them.
         for layer in self.iface.mapCanvas().layers():
             if not layer.name().startswith("GAL"):
                 continue
@@ -207,14 +217,14 @@ class GeoQGIS:
             if not callable(getattr(layer.dataProvider(), "dataSourceUri", None)):
                 continue
             uri = layer.dataProvider().dataSourceUri()
-            token =  re.search(token_regex, uri)
-            if not token:
+            param_match = re.search(param_regex, uri)
+            if not param_match:
                 continue
-            token = token.group('Token')
             # make sure the function exists, else we crash
             if callable(getattr(layer, "setDataSource", None)):
                 debugMsg("  Updated Token for layer: " + layer.name())
-                uri = uri.replace(token, self.apiKeyGetter.getApiKeyNoBearer())
+                replacement = f"{param_match.group('prefix')}serviceToken{param_match.group('separator')}{self.apiKeyGetter.getApiKeyNoBearer()}"
+                uri = re.sub(param_regex, replacement, uri, count=1)
                 layer.setDataSource(uri, layer.name(), 'wms', QgsDataProvider.ProviderOptions()) 
 
 
@@ -239,11 +249,22 @@ class GeoQGIS:
 
     def initGui(self):
         """Create the menu entries and toolbar icons inside the QGIS GUI."""
+        self.iface.projectRead.connect(self.update_token_on_project_load)
         self.makeMenu()
         # will be set False in run()
         self.first_start = True
 
     def unload(self):
+        try:
+            self.iface.projectRead.disconnect(self.update_token_on_project_load)
+        except TypeError:
+            pass
+        try:
+            self.network_access_manager.sslErrors.disconnect(
+                self.ignore_geoatlas_ssl_errors
+            )
+        except (AttributeError, TypeError):
+            pass
         self.clearMenu()
         if self.myToolBar:
             self.iface.mainWindow().removeToolBar(self.myToolBar)
@@ -254,13 +275,16 @@ class GeoQGIS:
     def helpmessagebox(self):
         msgBox = QMessageBox()
         msgBox.setWindowTitle( "Help" )
-        msgBox.setTextFormat( Qt.RichText )
+        msgBox.setTextFormat(Qt.TextFormat.RichText)
         msgBox.setText( "<br>We have two manuals to help you along<br>" 
             + "GeoAtlasLive Manual: <a href='{0}'>{0}</a><br><br>".format("https://wgn.geo.dk/geodata/GeoAtlasLive_Manual.pdf")
             + "Plugin Manual: <a href='{0}'>{0}</a><br><br>".format("https://wgn.geo.dk/geodata/GeoAtlasPlugin_Manual.pdf"))
 
-        msgBox.setStandardButtons( QMessageBox.Ok )
-        msgBox.exec_() 
+        msgBox.setStandardButtons(QMessageBox.StandardButton.Ok)
+        execute_dialog = getattr(msgBox, "exec", None)
+        if execute_dialog is None:
+            execute_dialog = getattr(msgBox, "exec_")
+        execute_dialog()
 
     def aboutmessagebox(self):
         title = "About"
@@ -272,7 +296,36 @@ class GeoQGIS:
 
     def reloadMenu(self):
         self.clearMenu()
+        self.sync_model_geometry_cache()
         self.makeMenu()
+
+    def handleSettingsUpdated(self):
+        endpoint_environment = self.settings.get_endpoint_environment()
+        endpoint_changed = endpoint_environment != self.endpoint_environment
+        if endpoint_changed:
+            self.endpoint_environment = endpoint_environment
+            reset_saved_models_cache()
+        self.update_GAL_layers_with_tokens(force_model_refresh=endpoint_changed)
+
+    def ignore_geoatlas_ssl_errors(self, reply, errors):
+        try:
+            host = reply.url().host().lower()
+        except (AttributeError, TypeError):
+            return
+        if host not in GEOATLAS_TLS_VERIFICATION_DISABLED_HOSTS:
+            return
+
+        debugMsg(f"Ignoring TLS certificate errors for GeoAtlas host '{host}'")
+        reply.ignoreSslErrors()
+
+    def sync_model_geometry_cache(self):
+        elemdict = self.model_manager.elemdict
+        if hasattr(self, 'virtualBoring') and self.virtualBoring is not None:
+            self.virtualBoring.elemdict = elemdict
+        if hasattr(self, 'sliceTool') and self.sliceTool is not None:
+            self.sliceTool.elemdict = elemdict
+        if hasattr(self, 'crosssectionTool') and self.crosssectionTool is not None:
+            self.crosssectionTool.elemdict = elemdict
     
     def clearMenu(self):
         if getattr(self, 'myToolBar', None):

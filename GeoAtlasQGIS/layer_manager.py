@@ -1,15 +1,15 @@
-from PyQt5.QtWidgets import QMenu
-from PyQt5.QtGui import QIcon
+from qgis.PyQt.QtGui import QIcon
+from qgis.PyQt.QtWidgets import QMenu
 import requests
 import time
 import urllib.parse
-import xml.etree.ElementTree as ET
+from qgis.PyQt.QtXml import QDomDocument
 import base64
 import json
 from qgis.core import QgsProject, QgsRasterLayer, QgsDataSourceUri
 from qgis.core import QgsProject, QgsRasterLayer, QgsDataSourceUri, QgsApplication
 
-from .utils import debugMsg, add_layer_to_group
+from .utils import debugMsg, add_layer_to_group, add_service_token_to_url, get_requests_verify_kwarg
 
 class LayerManager:
     def __init__(self, geo_qgis):
@@ -182,18 +182,19 @@ class LayerManager:
 
         api_key = self.geo_qgis.apiKeyGetter.getApiKey()
         if api_key is None:
-            action = hydromodelsMenu.addAction('Login required to load hydromodels')
+            action = hydromodelsMenu.addAction('GeoAtlas Live service token required to load hydromodels')
             action.setEnabled(False)
             return
         
-        base_url = self.geo_qgis.settings.get_geo_base_url()
-        url = self._ensure_auth(f"{base_url}/mapv2/geo-hydromodels/wms")
+        api_base_url = self.geo_qgis.settings.get_geo_api_base_url()
+        mapproxy_base_url = self.geo_qgis.settings.get_geo_mapproxy_base_url()
+        url = self._ensure_auth(f"{mapproxy_base_url}/mapv2/geo-hydromodels/wms")
 
         try:
             response = requests.get(
-                f'{base_url}/api/v3/hydromodel?geoareaid=1',
-                headers={'authorization': api_key},
-                timeout=10
+                add_service_token_to_url(f'{api_base_url}/api/v3/hydromodel?geoareaid=1', api_key),
+                timeout=10,
+                **get_requests_verify_kwarg(api_base_url, self.geo_qgis.settings)
             )
         except requests.RequestException as exc:
             debugMsg(f"Failed to fetch hydromodels: {exc}")
@@ -424,8 +425,8 @@ class LayerManager:
         if custom_url:
             url = self._ensure_auth(custom_url)
         else:
-            base_url = self.geo_qgis.settings.get_geo_base_url()
-            default_url = f'{base_url}/mapv2/GEO-Services/wms?VERSION=1.3.0&CRS=EPSG%3A25832'
+            mapproxy_base_url = self.geo_qgis.settings.get_geo_mapproxy_base_url()
+            default_url = f'{mapproxy_base_url}/mapv2/GEO-Services/wms?VERSION=1.3.0&CRS=EPSG%3A25832'
             url = self._ensure_auth(default_url)
 
         if extra_params:
@@ -443,7 +444,8 @@ class LayerManager:
                 pass
 
         layername = self._normalize_layer_name(url, layername)
-        style = self._normalize_layer_name(url, style) if style else ''
+        # Style names are scoped to their WMS layer and are not layer names.
+        # Preserve the configured style instead of inferring a workspace prefix.
 
         quri.setParam("layers", layername)
         quri.setParam("styles", style)
@@ -565,7 +567,7 @@ class LayerManager:
             self._capabilities_cache.pop(capability_url, None)
 
         try:
-            response = requests.get(capability_url, timeout=10)
+            response = requests.get(capability_url, timeout=10, **get_requests_verify_kwarg(capability_url, self.geo_qgis.settings))
             response.raise_for_status()
         except requests.RequestException as exc:
             host = urllib.parse.urlparse(capability_url).netloc
@@ -573,19 +575,36 @@ class LayerManager:
             self._capabilities_cache[capability_url] = ([], now + self._capabilities_retry_after_seconds)
             return []
 
-        try:
-            root = ET.fromstring(response.content)
-        except ET.ParseError as exc:
+        doc = QDomDocument()
+        set_content_result = doc.setContent(response.content)
+        parsed_ok = set_content_result[0] if isinstance(set_content_result, tuple) else bool(set_content_result)
+        if not parsed_ok:
             host = urllib.parse.urlparse(capability_url).netloc
-            debugMsg(f"    Failed to parse capabilities from '{host}': {exc}")
+            debugMsg(f"    Failed to parse capabilities from '{host}'")
             self._capabilities_cache[capability_url] = ([], now + self._capabilities_retry_after_seconds)
             return []
 
         names = []
-        for name_elem in root.findall('.//{*}Layer/{*}Name'):
-            name_text = (name_elem.text or '').strip()
-            if name_text:
-                names.append(name_text)
+        stack = [doc.documentElement()]
+        while stack:
+            node = stack.pop()
+            if node.isNull():
+                continue
+            elem = node.toElement()
+            is_layer = not elem.isNull() and elem.tagName().split(':')[-1] == 'Layer'
+            children = []
+            child = node.firstChild()
+            while not child.isNull():
+                child_elem = child.toElement()
+                if not child_elem.isNull():
+                    if is_layer and child_elem.tagName().split(':')[-1] == 'Name':
+                        name_text = (child_elem.text() or '').strip()
+                        if name_text:
+                            names.append(name_text)
+                    children.append(child)
+                child = child.nextSibling()
+            for child in reversed(children):
+                stack.append(child)
 
         if names:
             host = urllib.parse.urlparse(capability_url).netloc
@@ -625,11 +644,15 @@ class LayerManager:
             11: 'Andre baggrundskort', 8: 'Andre'
         }
         
-        base_url = self.geo_qgis.settings.get_geo_base_url()
-        configUrl = f'{base_url}/api/v3/user/config?geoAreaid=1'
+        api_base_url = self.geo_qgis.settings.get_geo_api_base_url()
+        configUrl = f'{api_base_url}/api/v3/user/config?geoAreaid=1'
         key = self.geo_qgis.apiKeyGetter.getApiKey()
         
-        res = requests.get(configUrl, headers={'authorization': key})
+        try:
+            res = requests.get(add_service_token_to_url(configUrl, key), timeout=10, **get_requests_verify_kwarg(configUrl, self.geo_qgis.settings))
+        except requests.RequestException as exc:
+            debugMsg(f"Failed to get config for layers menu: {exc}")
+            return
         if res.status_code != 200:
             debugMsg("Failed to get config for layers menu: " + str(res.status_code))
             return
@@ -647,22 +670,23 @@ class LayerManager:
             parsed = urllib.parse.urlparse(url)
             host = parsed.netloc.lower()
             auth = None
-            if 'geo.dk' in host:
+            api_base_url_host = urllib.parse.urlparse(self.geo_qgis.settings.get_geo_api_base_url()).netloc.lower()
+            mapproxy_base_url_host = urllib.parse.urlparse(self.geo_qgis.settings.get_geo_mapproxy_base_url()).netloc.lower()
+            if 'geo.dk' in host or (api_base_url_host and host == api_base_url_host) or (mapproxy_base_url_host and host == mapproxy_base_url_host):
                 token = self.geo_qgis.apiKeyGetter.getApiKey()
                 if not token:
-                    return False, " - Missing 'GeoAtlas Live' API key", None
-                auth = {"token": self.geo_qgis.apiKeyGetter.getApiKeyNoBearer()}
+                    return False, " - Missing GeoAtlas Live service token in settings", None
+                auth = {"serviceToken": self.geo_qgis.apiKeyGetter.getApiKeyNoBearer()}
             elif 'dataforsyningen.dk' in host:
                 token = self.geo_qgis.settings.value('dataforsyningen_token')
                 if not token:
                     return False, " - Missing 'dataforsyningen' token in settings", None
                 auth = {"token": token}
             elif 'datafordeler.dk' in host:
-                username = self.geo_qgis.settings.value('datafordeler_username')
-                password = self.geo_qgis.settings.value('datafordeler_password')
-                if not username or not password:
-                    return False, " - Missing 'datafordeler' credentials in settings", None
-                auth = {"username": username, "password": password}
+                token = self.geo_qgis.settings.value('datafordeler_token')
+                if not token:
+                    return False, " - Missing 'datafordeler' API key in settings", None
+                auth = {"token": token}
         except:
             debugMsg("Failed to check auth availability for URL: " + str(url))
             pass

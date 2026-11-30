@@ -3,11 +3,13 @@ import os
 import re
 from urllib.parse import quote
 
-from PyQt5 import uic
-from PyQt5 import QtCore
-from PyQt5 import QtGui
-from PyQt5 import QtWidgets
-from PyQt5.QtCore import Qt
+from qgis.PyQt import uic
+from qgis.PyQt import QtCore
+from qgis.PyQt import QtGui
+from qgis.PyQt import QtWidgets
+from qgis.PyQt.QtCore import Qt
+
+from .compat_web_view import CompatWebView
 
 
 EMPTY_HTML = "<html><body></body></html>"
@@ -26,7 +28,10 @@ class BoreholeDialog(QtWidgets.QDialog, FORM_CLASS):
     def __init__(self, parent=None):
         super(BoreholeDialog, self).__init__(parent)
         self.setupUi(self)
-        self.infoLabel.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        self._installWebView()
+        self.infoLabel.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextBrowserInteraction
+        )
         self.infoLabel.setOpenExternalLinks(True)
         self.infoLabel.linkActivated.connect(self._openExternalLink)
         self._webViewLinksConfigured = False
@@ -37,6 +42,12 @@ class BoreholeDialog(QtWidgets.QDialog, FORM_CLASS):
 
         self.clearSvg()
         self.clearLegend()
+
+    def _installWebView(self):
+        self.webView = CompatWebView(self.webViewHost)
+        layout = QtWidgets.QVBoxLayout(self.webViewHost)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.webView)
 
     def _openExternalLink(self, url):
         if not url:
@@ -55,6 +66,10 @@ class BoreholeDialog(QtWidgets.QDialog, FORM_CLASS):
             return
 
         page = self.webView.page() if hasattr(self.webView, "page") else None
+        if hasattr(self.webView, "setOpenLinks"):
+            self.webView.setOpenLinks(False)
+        if hasattr(self.webView, "setOpenExternalLinks"):
+            self.webView.setOpenExternalLinks(False)
         if page is not None and not self._webViewLinksConfigured:
             if hasattr(page, "setLinkDelegationPolicy") and hasattr(page, "DelegateAllLinks"):
                 page.setLinkDelegationPolicy(page.DelegateAllLinks)
@@ -70,8 +85,14 @@ class BoreholeDialog(QtWidgets.QDialog, FORM_CLASS):
         if frame is None or not hasattr(frame, "setScrollBarPolicy"):
             return
 
-        frame.setScrollBarPolicy(Qt.Horizontal, Qt.ScrollBarAlwaysOff)
-        frame.setScrollBarPolicy(Qt.Vertical, Qt.ScrollBarAlwaysOff)
+        frame.setScrollBarPolicy(
+            Qt.Orientation.Horizontal,
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
+        )
+        frame.setScrollBarPolicy(
+            Qt.Orientation.Vertical,
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
+        )
 
     def setStatus(self, text):
         self.statusLabel.setText(text or "")
@@ -437,16 +458,24 @@ class BoreholeDialog(QtWidgets.QDialog, FORM_CLASS):
         return fallback
 
     def _get_background_color(self):
-        return self._get_palette_color(QtGui.QPalette.Window, "#ffffff")
+        return self._get_palette_color(
+            QtGui.QPalette.ColorRole.Window, "#ffffff"
+        )
 
     def _get_text_color(self):
-        return self._get_palette_color(QtGui.QPalette.WindowText, "#222222")
+        return self._get_palette_color(
+            QtGui.QPalette.ColorRole.WindowText, "#222222"
+        )
 
     def _get_secondary_text_color(self):
-        return self._get_palette_color(QtGui.QPalette.Mid, "#666666")
+        return self._get_palette_color(
+            QtGui.QPalette.ColorRole.Mid, "#666666"
+        )
 
     def _get_border_color(self):
-        return self._get_palette_color(QtGui.QPalette.Mid, "#444444")
+        return self._get_palette_color(
+            QtGui.QPalette.ColorRole.Mid, "#444444"
+        )
 
     def _normalize_inline_svg(self, svg_text):
         if not svg_text:

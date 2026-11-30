@@ -1,11 +1,15 @@
 import urllib.parse
 from .Slice_dialog import *
-from PyQt5.QtWidgets import *
-from PyQt5.QtCore import *
-from PyQt5.QtXml import *
+from qgis.PyQt.QtCore import *
+from qgis.PyQt.QtWidgets import *
+from qgis.PyQt.QtXml import *
 from .utils import *
 from qgis.gui import *
 from qgis.core import *
+
+_message_level = getattr(Qgis, "MessageLevel", Qgis)
+MESSAGE_WARNING = _message_level.Warning
+MESSAGE_CRITICAL = _message_level.Critical
 
  
 MAPTYPE = "IgnoreGetFeatureInfoUrl=1&IgnoreGetMapUrl=1&contextualWMSLegend=0&crs=EPSG:25832&dpiMode=7&featureCount=10&format=image/png&layers=" #slice-kote-524 #TYPE_MODELID
@@ -52,7 +56,7 @@ class SliceTool():
             self.show_ui()
         else:
             self.iface.messageBar().pushMessage("Error:", "Something went wrong with getting slice. Possibly a connection problem. If error persist, contact data@geo.dk",
-            level=Qgis.Critical, duration=5)
+            level=MESSAGE_CRITICAL, duration=5)
 
 
     def make_ui(self):
@@ -61,7 +65,10 @@ class SliceTool():
         self.dock.setWidget(self.dlg)
 
     def show_ui(self):
-        self.iface.addDockWidget( Qt.BottomDockWidgetArea, self.dock )
+        self.iface.addDockWidget(
+            Qt.DockWidgetArea.BottomDockWidgetArea,
+            self.dock,
+        )
 
     def updateSlice(self):
         self.getModels()
@@ -73,7 +80,7 @@ class SliceTool():
         else:
             self.wmsLayer.setName("GAL - Failed in finding models")
             self.dlg.updatelayerName("GAL - Failed in finding models")
-            self.iface.messageBar().pushMessage("Warning:", "No models could be found for current area", level=Qgis.Warning, duration=5)
+            self.iface.messageBar().pushMessage("Warning:", "No models could be found for current area", level=MESSAGE_WARNING, duration=5)
 
             
 
@@ -92,15 +99,19 @@ class SliceTool():
         quri.setParam("format", 'image/png')
         quri.setParam("layers", slice_type.replace("_", "-") + "-" + str(model))
         quri.setParam("styles", 'default')
-        base_url = self.usersettings.get_geo_base_url()
-        url = f"{base_url}/mapv2/slice-tools?VERSION%3D1.3.0%26TRANSPARENT%3DTRUE%26LAYERS%3D" + slice_type 
+        slice_base_url = self.usersettings.get_geo_slice_base_url()
+        if self.usersettings.use_localhost_test_endpoint():
+            url = f"{slice_base_url}/slice-tools?VERSION%3D1.3.0%26TRANSPARENT%3DTRUE%26LAYERS%3D" + slice_type
+        else:
+            url = f"{slice_base_url}/mapv2/slice-tools?VERSION%3D1.3.0%26TRANSPARENT%3DTRUE%26LAYERS%3D" + slice_type
         url += URLPART2 + str(model)
         url += URLPART3
         if slice_type == "slice_kote":
             url += "level:" + str(depth)
         if slice_type == "slice_dhm":
             url += "depth:" + str(abs(depth))
-        url += "&token=" + self.apiKeyGetter.getApiKeyNoBearer()
+        if not self.usersettings.use_localhost_test_endpoint():
+            url += "&serviceToken=" + self.apiKeyGetter.getApiKeyNoBearer()
         quri.setParam("url", url)
         uri = str(quri.encodedUri())[2:-1] #Removes "" around the string 
         debugMsg("Slice uri: " + urllib.parse.unquote(uri))
