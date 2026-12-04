@@ -640,7 +640,98 @@ class Crosssection():
                     svg,
                     flags=re.IGNORECASE | re.DOTALL,
                 )
+        svg = self._convertNestedSvgs(svg)
+        svg = self._expandPositionedTspans(svg)
         return svg
+
+    def _convertNestedSvgs(self, svg):
+        def get_num(attrs, name, default=0.0):
+            m = re.search(rf"""\b{name}\s*=\s*['"]([^'"]+)['"]""", attrs, re.IGNORECASE)
+            if not m:
+                return default
+            val = re.sub(r"px$", "", m.group(1).strip(), flags=re.IGNORECASE)
+            try:
+                return float(val)
+            except ValueError:
+                return default
+
+        root_open = re.match(r"\s*<svg\b[^>]*>", svg, re.IGNORECASE)
+        if not root_open:
+            return svg
+        prefix = svg[:root_open.end()]
+        body = svg[root_open.end():]
+        last_close = body.rfind("</svg>")
+        if last_close < 0:
+            return svg
+        inner = body[:last_close]
+        suffix = body[last_close:]
+
+        def replace_nested(m):
+            attrs, content = m.group(1), m.group(2)
+            x = get_num(attrs, "x", 0.0)
+            y = get_num(attrs, "y", 0.0)
+            w = get_num(attrs, "width", 0.0)
+            h = get_num(attrs, "height", 0.0)
+            vb_m = re.search(r"""\bviewBox\s*=\s*['"]([^'"]+)['"]""", attrs, re.IGNORECASE)
+            transform = f"translate({x:g}, {y:g})"
+            if vb_m and w > 0 and h > 0:
+                parts = [float(p) for p in re.split(r"[\s,]+", vb_m.group(1).strip()) if p]
+                if len(parts) == 4 and parts[2] > 0 and parts[3] > 0:
+                    sx = w / parts[2]
+                    sy = h / parts[3]
+                    transform = f"translate({x:g}, {y:g}) scale({sx:g}, {sy:g}) translate({-parts[0]:g}, {-parts[1]:g})"
+            return f'<g transform="{transform}">{content}</g>'
+
+        inner = re.sub(r"<svg\b([^>]*)>(.*?)</svg>", replace_nested, inner, flags=re.IGNORECASE | re.DOTALL)
+        return prefix + inner + suffix
+
+    def _expandPositionedTspans(self, svg):
+        def parse_offset(val, font_size=11.0):
+            val = val.strip()
+            if val.endswith("em"):
+                return float(val[:-2]) * font_size
+            if val.endswith("px"):
+                return float(val[:-2])
+            return float(val)
+
+        def get_attr(attrs, name):
+            m = re.search(rf"""\b{name}\s*=\s*['"]([^'"]*)['"]""", attrs, re.IGNORECASE)
+            return m.group(1) if m else None
+
+        def replace_text(match):
+            text_attrs, inner = match.group(1), match.group(2)
+            tspans = list(re.finditer(r"<tspan\b([^>]*)>(.*?)</tspan>", inner, re.IGNORECASE | re.DOTALL))
+            if len(tspans) < 2:
+                return match.group(0)
+            has_pos = any(any(get_attr(t.group(1), a) is not None for a in ("x", "y", "dx", "dy")) for t in tspans)
+            if not has_pos:
+                return match.group(0)
+
+            base_x = parse_offset(get_attr(text_attrs, "x") or "0")
+            base_y = parse_offset(get_attr(text_attrs, "y") or "0")
+            clean_text_attrs = re.sub(r"""\s+\b[xy]\s*=\s*['"][^'"]*['"]""", "", text_attrs, flags=re.IGNORECASE)
+
+            cur_x, cur_y = base_x, base_y
+            out = []
+            for t in tspans:
+                t_attrs, t_body = t.group(1), t.group(2)
+                tx = get_attr(t_attrs, "x")
+                ty = get_attr(t_attrs, "y")
+                tdx = get_attr(t_attrs, "dx")
+                tdy = get_attr(t_attrs, "dy")
+                if tx is not None:
+                    cur_x = parse_offset(tx)
+                if ty is not None:
+                    cur_y = parse_offset(ty)
+                if tdx is not None:
+                    cur_x += parse_offset(tdx)
+                if tdy is not None:
+                    cur_y += parse_offset(tdy)
+                extra_attrs = re.sub(r"""\s+\b(?:d?[xy])\s*=\s*['"][^'"]*['"]""", "", t_attrs, flags=re.IGNORECASE)
+                out.append(f'<text{clean_text_attrs}{extra_attrs} x="{cur_x:g}" y="{cur_y:g}">{t_body}</text>')
+            return "".join(out)
+
+        return re.sub(r"<text\b([^>]*)>(.*?)</text>", replace_text, svg, flags=re.IGNORECASE | re.DOTALL)
 
     def _renderCrosssectionInLayout(self, htmlframe, svg, section):
         frames = list(htmlframe.frames())
