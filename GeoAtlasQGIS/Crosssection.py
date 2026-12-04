@@ -549,6 +549,8 @@ class Crosssection():
         settings.drilldistance = self.dlg.getDrillDistance()
         settings.height = int(htmlframe.frames()[0].sizeWithUnits().height() * 3)#The this is just a magic value ration. 
         settings.linepoint = self.calculateLinePoint(self.line, settings)
+        settings.selected_model_name = self.dlg.getModelChoice()
+        settings.service_token = self.apiKeyGetter.getApiKey()
         section = self.performCrosssection(None, self.coords, settings)
         if section:
             svg = self.fixSvg(section['Svg'], settings)
