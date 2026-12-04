@@ -7,6 +7,8 @@ from qgis.PyQt.QtWidgets import *
 from qgis.gui import *
 from qgis.core import *
 from qgis.PyQt.QtXml import QDomDocument
+import base64
+import html as html_lib
 import os
 import getpass
 import json
@@ -523,9 +525,8 @@ class Crosssection():
         self.composition.initializeDefaults()
         document = QDomDocument()
         # read template content
-        template_file = open(dir_path)
-        template_content = template_file.read()
-        template_file.close()
+        with open(dir_path, encoding="utf-8") as template_file:
+            template_content = template_file.read()
         document.setContent(template_content)
 
         # load layout from template and add to Layout Manager
@@ -539,11 +540,23 @@ class Crosssection():
                 i = i + 1
             name = name + str(i)
         self.composition.setName(name)
+        htmlframe = None
         for frame in self.composition.multiFrames():
-            if frame.totalSize().width() >= 0 and frame.totalSize().height() >= 0:
+            if isinstance(frame, QgsLayoutItemHtml):
                 htmlframe = frame
-                legendframe = frame
                 break
+        if htmlframe is None or not htmlframe.frames():
+            self.iface.messageBar().pushMessage(
+                "Cross section",
+                "Layout template does not contain an HTML frame.",
+                level=MESSAGE_WARNING,
+                duration=10,
+            )
+            return
+        use_html_frame = (
+            htmlframe.totalSize().width() >= 0
+            and htmlframe.totalSize().height() >= 0
+        )
         settings = CrosssectionSettings()
         settings.depth = self.dlg.getDepth()
         settings.drilldistance = self.dlg.getDrillDistance()
@@ -552,12 +565,14 @@ class Crosssection():
         settings.selected_model_name = self.dlg.getModelChoice()
         settings.service_token = self.apiKeyGetter.getApiKey()
         section = self.performCrosssection(None, self.coords, settings)
-        if section:
+        if isinstance(section, dict) and section.get('Svg'):
             svg = self.fixSvg(section['Svg'], settings)
-            html = self.createHtmlframe(svg, settings, section, "\\styles\\printCSS.css")
-            legnd = self.createLegendframe(svg, settings, section, "\\styles\\printCSS.css")
-            htmlframe.setHtml(html)
-            htmlframe.refresh()
+            if use_html_frame:
+                html = self.createHtmlframe(svg, settings, section, "\\styles\\printCSS.css")
+                htmlframe.setHtml(html)
+                htmlframe.refresh()
+            else:
+                self._renderCrosssectionInLayout(htmlframe, svg, section)
 
         for item in self.composition.items():
             if str(type(item).__name__) == "QgsLayoutItemMap":
@@ -579,3 +594,110 @@ class Crosssection():
         self.composition = project.layoutManager().layoutByName(name)
         self.iface.openLayoutDesigner(self.composition)
 
+
+    def _prepareSvgForLayoutPicture(self, svg):
+        def clean_style(match):
+            css = match.group(1)
+            css = css.replace("/* <![CDATA[ */", "").replace("/* ]]> */", "")
+            css = css.replace("<![CDATA[", "").replace("]]>", "")
+            css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+            return "<style>" + css + "</style>"
+
+        svg = re.sub(r"<style\b[^>]*>(.*?)</style>", clean_style, svg, flags=re.IGNORECASE | re.DOTALL)
+
+        clip_match = re.search(
+            r"""<clipPath\b[^>]*id\s*=\s*['"]clipPath['"][^>]*>\s*<rect\b([^>]*)/>""",
+            svg,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if clip_match:
+            attrs = clip_match.group(1)
+            nums = {}
+            for key in ("x", "y", "width", "height"):
+                km = re.search(rf"""\b{key}\s*=\s*['"]([^'"]+)['"]""", attrs, re.IGNORECASE)
+                if km:
+                    nums[key] = float(km.group(1))
+            if len(nums) == 4:
+                min_x, min_y = nums["x"], nums["y"]
+                max_x, max_y = min_x + nums["width"], min_y + nums["height"]
+
+                def clamp_points(pm):
+                    quote = pm.group(1)
+                    pts = []
+                    for token in pm.group(2).split():
+                        if "," in token:
+                            xs, ys = token.split(",", 1)
+                            x = max(min_x, min(max_x, float(xs)))
+                            y = max(min_y, min(max_y, float(ys)))
+                            pts.append(f"{x:g},{y:g}")
+                        else:
+                            pts.append(token)
+                    return f"points={quote}{' '.join(pts)}{quote}"
+
+                svg = re.sub(
+                    r"""<g\b[^>]*id\s*=\s*['"]id-model['"][^>]*>.*?</g>""",
+                    lambda gm: re.sub(r"""points\s*=\s*(['"])([^'"]+)\1""", clamp_points, gm.group(0)),
+                    svg,
+                    flags=re.IGNORECASE | re.DOTALL,
+                )
+        return svg
+
+    def _renderCrosssectionInLayout(self, htmlframe, svg, section):
+        frames = list(htmlframe.frames())
+        child_frame = frames[0]
+        frame_pos = child_frame.positionWithUnits()
+        frame_size = child_frame.sizeWithUnits()
+        self.composition.removeMultiFrame(htmlframe)
+        for frame in frames:
+            self.composition.removeLayoutItem(frame)
+
+        geounits = []
+        if isinstance(section.get('Model'), dict):
+            geounits = section['Model'].get('GeoUnits') or []
+
+        pic_width = frame_size.width() * (0.82 if geounits else 1.0)
+        cleaned_svg = self._prepareSvgForLayoutPicture(svg)
+        b64_svg = base64.b64encode(cleaned_svg.encode("utf-8")).decode("ascii")
+
+        resize_mode = getattr(getattr(QgsLayoutItemPicture, 'ResizeMode', QgsLayoutItemPicture), 'Zoom')
+        svg_format = getattr(getattr(QgsLayoutItemPicture, 'Format', QgsLayoutItemPicture), 'FormatSVG')
+        pic = QgsLayoutItemPicture(self.composition)
+        pic.attemptMove(frame_pos)
+        pic.attemptResize(QgsLayoutSize(pic_width, frame_size.height(), frame_size.units()))
+        pic.setResizeMode(resize_mode)
+        pic.setPicturePath("base64:" + b64_svg, svg_format)
+        self.composition.addLayoutItem(pic)
+
+        if geounits:
+            colors = {}
+            for match in re.finditer(
+                r"\.signatur-geoenhed-(\d+)\s*\{[^}]*?(?:fill|background(?:-color)?)\s*:\s*([^;}\s]+)",
+                cleaned_svg,
+                re.IGNORECASE,
+            ):
+                colors[match.group(1)] = match.group(2)
+            rows = []
+            for geounit in geounits:
+                gid = str(geounit.get('Id', ''))
+                gname = html_lib.escape(str(geounit.get('Name', '')))
+                color = colors.get(gid, "#cccccc")
+                rows.append(
+                    f'<tr><td style="background-color:{color};width:14px;border:1px solid #ccc;">&nbsp;&nbsp;</td>'
+                    f'<td style="padding-left:6px;">{gname}</td></tr>'
+                )
+            legend_html = (
+                '<table style="font-family:Arial,sans-serif;font-size:10pt;border-collapse:separate;border-spacing:3px;">'
+                + "".join(rows)
+                + "</table>"
+            )
+            mode_html = getattr(getattr(QgsLayoutItemLabel, 'Mode', QgsLayoutItemLabel), 'ModeHtml')
+            label = QgsLayoutItemLabel(self.composition)
+            label.setMode(mode_html)
+            label.setText(legend_html)
+            label.attemptMove(
+                QgsLayoutPoint(frame_pos.x() + frame_size.width() * 0.83, frame_pos.y(), frame_size.units())
+            )
+            label.attemptResize(
+                QgsLayoutSize(frame_size.width() * 0.17, frame_size.height(), frame_size.units())
+            )
+            self.composition.addLayoutItem(label)
