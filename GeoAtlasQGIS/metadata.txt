@@ -11,7 +11,7 @@ name=GeoAtlasQGIS
 qgisMinimumVersion=3.32
 qgisMaximumVersion=4.99
 description=GeoAtlas Live, now in QGIS
-version=2.0
+version=2.1
 author=Geo
 email=data@geo.dk
 
@@ -25,6 +25,8 @@ repository=https://github.com/Geo-dk/GeoAtlasQGIS
 
 # Uncomment the following line and add your changelog:
 changelog=
+    2.1:
+    - Bug fixes
     2.0:
     - Added QGIS 4 and Qt6 compatibility (supports QGIS 3.32 through 4.99)
     - Updated authentication and settings workflow for GeoAtlas Live service tokens
